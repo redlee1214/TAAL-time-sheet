@@ -78,6 +78,39 @@
   .hint { font-size:12px; color:var(--sub); text-align:center; margin-top:14px; line-height:1.5; }
   .stat { margin-top:8px; padding:9px 12px; background:var(--or-tt); border-radius:10px; font-size:13px; color:var(--sub); line-height:1.5; }
   .stat b { color:var(--or); font-size:15px; }
+  .tabs { display:flex; background:#EBEBEB; border-radius:10px; padding:3px; margin:2px 0 12px; }
+  .tabs button { flex:1; border:none; background:none; padding:8px; border-radius:8px; font:inherit; font-size:14px; color:var(--sub); }
+  .tabs button.on { background:#fff; color:var(--ink); font-weight:700; box-shadow:0 1px 2px rgba(0,0,0,.08); }
+  .kpis { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin-bottom:12px; }
+  .kpi { background:#fff; border-radius:12px; padding:12px 10px; text-align:center; }
+  .kpi .v { font-size:20px; font-weight:700; }
+  .kpi .l { font-size:11px; color:var(--sub); margin-top:2px; }
+  .kpi.warn .v { color:var(--or); }
+  .dl { display:flex; gap:0; font-size:11px; color:var(--sub); font-weight:500; width:120px; justify-content:space-between; margin-right:46px; }
+  .dl span { width:20px; text-align:center; }
+  .srow { display:flex; align-items:center; padding:8px 0; border-top:1px solid var(--line); }
+  .srow:first-of-type { border-top:none; }
+  .srow .nm { flex:1; min-width:0; font-size:14px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .srow .nm small { font-weight:400; color:var(--sub); font-size:11px; margin-left:5px; }
+  .dots { display:flex; width:120px; justify-content:space-between; }
+  .dots i, .legend i { display:inline-block; width:14px; height:14px; border-radius:50%; margin:0 3px; }
+  i.d-full { background:var(--or); }
+  i.d-miss { border:2px solid var(--or); box-sizing:border-box; }
+  i.d-todo { border:2px dashed #CCC; box-sizing:border-box; }
+  i.d-off { background:#E6E6E6; }
+  .srow .wk { width:46px; text-align:right; font-size:13px; font-weight:600; }
+  .legend { font-size:11px; color:var(--sub); margin-top:10px; display:flex; align-items:center; gap:2px; flex-wrap:wrap; }
+  .legend i { width:10px; height:10px; margin:0 3px 0 8px; }
+  .prow { padding:10px 0; border-top:1px solid var(--line); }
+  .prow:first-of-type { border-top:none; }
+  .prow .pt { font-size:14px; font-weight:600; line-height:1.4; }
+  .prow .pm { font-size:12px; color:var(--sub); margin-top:3px; }
+  .prow .pm b { color:var(--ink); }
+  .stale { color:var(--or) !important; font-weight:600; }
+  .bar { height:6px; background:#EEE; border-radius:3px; margin-top:6px; overflow:hidden; }
+  .bar div { height:100%; background:#808184; }
+  .bar div.hi { background:var(--or); }
+  .rf { border:none; background:none; color:var(--or); font:inherit; font-size:13px; font-weight:600; padding:0; }
   .badge { display:inline-block; background:var(--or); color:#fff; font-size:12px; font-weight:600; padding:2px 8px; border-radius:6px; margin-right:4px; vertical-align:1px; }
 </style>
 </head>
@@ -117,6 +150,7 @@ async function call(fn, token, arg, arg2){
   else if (fn === 'api_add') { body.action = 'add'; body.items = arg; }
   else if (fn === 'api_delete') { body.action = 'delete'; body.id = arg; }
   else if (fn === 'api_update') { body.action = 'update'; body.id = arg; body.item = arg2; }
+  else if (fn === 'api_admin') body.action = 'admin';
   let j;
   try {
     // text/plain 본문 → 사전요청 없이 Apps Script로 전달
@@ -148,8 +182,64 @@ function projectGroups(){
     .concat([['사내 · 휴무', S.projects.filter(fixed)]]);
 }
 
+// ── 관리자 화면 ──
+let VIEW = 'me';      // 'me' | 'admin'
+let A = null;         // 관리자 데이터
+function tabs(){
+  if (!S.me.isAdmin) return '';
+  return `<div class="tabs"><button class="${VIEW==='me'?'on':''}" onclick="setView('me')">내 기록</button>
+    <button class="${VIEW==='admin'?'on':''}" onclick="setView('admin')">관리</button></div>`;
+}
+async function setView(v){
+  VIEW = v; render();
+  if (v === 'admin') await loadAdmin();
+}
+async function loadAdmin(){
+  A = null; render();
+  try { A = await call('api_admin', TOKEN); } catch(e) { A = { error: (e && e.message) || '불러오지 못했습니다' }; }
+  render();
+}
+function renderAdmin(){
+  if (!A) return tabs() + '<div class="loading">불러오는 중…</div>';
+  if (A.error) return tabs() + `<div class="err">${esc(A.error)}</div>`;
+  const dayLbl = A.weekDays.map(w => `<span>${W[dow(w.date)]}</span>`).join('');
+  const old = d => !d || d < addDays(A.today, -14);
+  const md = d => d ? `${Number(d.slice(5,7))}/${Number(d.slice(8))}` : '-';
+  return tabs() + `
+    <div class="kpis">
+      <div class="kpi"><div class="v">${fmtH(A.monthTotal)}</div><div class="l">${Number(A.ym.slice(5))}월 전체 시간</div></div>
+      <div class="kpi"><div class="v">${A.projects.length}</div><div class="l">진행 중 프로젝트</div></div>
+      <div class="kpi ${A.missing?'warn':''}"><div class="v">${A.missing}</div><div class="l">이번 주 미입력</div></div>
+    </div>
+
+    <div class="card">
+      <h2><span>이번 주 입력 현황</span><span class="dl">${dayLbl}</span></h2>
+      ${A.staff.map(s => `<div class="srow"><div class="nm">${esc(s.name)}<small>${esc(s.employ||'')}</small></div>
+        <div class="dots">${s.days.map((h,i) => { const w = A.weekDays[i];
+          const cls = 'd-' + (h ? 'full' : (w.off ? 'off' : (w.future || w.date === A.today ? 'todo' : 'miss')));
+          return `<i class="${cls}" title="${w.date} ${h}h"></i>`; }).join('')}</div>
+        <div class="wk">${fmtH(s.week)}</div></div>`).join('') || '<div class="empty">근무 중인 직원이 없습니다.</div>'}
+      <div class="legend"><i class="d-full"></i>입력 <i class="d-miss"></i>미입력 <i class="d-todo"></i>오늘·예정 <i class="d-off"></i>휴일</div>
+    </div>
+
+    <div class="card">
+      <h2><span>진행 중 프로젝트</span><button class="rf" onclick="loadAdmin()">새로고침</button></h2>
+      ${A.projects.map(p => {
+        const pct = p.budget ? p.total / p.budget : null;
+        return `<div class="prow">
+          <div class="pt"><span class="badge">${esc(p.type)}</span>${esc(p.name)}</div>
+          <div class="pm"><b>${fmtH(p.total)}</b> 누적 · 이번 달 ${fmtH(p.month)} · ${p.people}명
+            · <span class="${old(p.last)?'stale':''}">마지막 ${md(p.last)}</span></div>
+          ${pct !== null ? `<div class="bar"><div style="width:${Math.min(100, pct*100)}%" class="${pct>=0.8?'hi':''}"></div></div>
+            <div class="pm">예상 ${fmtH(p.budget)} 대비 <b class="${pct>=0.8?'stale':''}">${Math.round(pct*100)}%</b>${p.contract?` · 시간당 ${Math.round(p.contract/Math.max(p.total,1)).toLocaleString('ko-KR')}원`:''}</div>` : ''}
+        </div>`; }).join('') || '<div class="empty">진행 중인 프로젝트가 없습니다.</div>'}
+      <div class="hint" style="text-align:left">주황색 날짜 = 2주 넘게 기록 없음 (완료 처리 확인)</div>
+    </div>`;
+}
+
 function render(){
   if(!S) return;
+  if (VIEW === 'admin') { $('#app').innerHTML = renderAdmin(); return; }
   const days = [...Array(7)].map((_,i)=>addDays(weekStart,i));
   const list = S.entries.filter(e=>e.date===sel);
   const tot = dayHours(sel);
@@ -159,7 +249,7 @@ function render(){
   const can = editable(sel);
   const prev = (()=>{ let d=addDays(sel,-1); for(let i=0;i<14;i++){ if(dayHours(d)>0) return d; d=addDays(d,-1);} return null; })();
 
-  $('#app').innerHTML = `
+  $('#app').innerHTML = tabs() + `
     <div class="weeknav">
       <button onclick="shiftWeek(-7)">‹ 지난주</button>
       <span>${weekStart.slice(5).replace('-','.')} – ${addDays(weekStart,6).slice(5).replace('-','.')}</span>
