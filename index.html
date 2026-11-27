@@ -49,6 +49,11 @@
   .entry .k { font-size:12px; color:var(--sub); }
   .entry .hh { font-weight:700; font-size:16px; }
   .entry .x { border:none; background:none; color:#BBB; font-size:20px; padding:0 4px; }
+  .entry.tap .t, .entry.tap .hh { cursor:pointer; }
+  .entry.editing { background:var(--or-tt); margin:0 -16px; padding:10px 16px; border-radius:10px; }
+  .entry.editing .hh { color:var(--or); }
+  .card.edit-mode { box-shadow:0 0 0 2px var(--or) inset; }
+  .tap-hint { font-size:11px; color:#BBB; text-align:right; margin-top:4px; }
   .empty { color:var(--sub); font-size:14px; padding:6px 0; }
 
   label.l { display:block; font-size:12px; color:var(--sub); margin:14px 0 6px; }
@@ -97,7 +102,8 @@ const W = '일월화수목금토';
 let S = null;                  // 서버 데이터
 let sel = null;                // 선택 날짜 yyyy-mm-dd
 let weekStart = null;          // 표시 주의 월요일
-const F = { projNo:'', task:'', hours:8, memo:'' };
+const F = { projNo:'', task:'', hours:8, memo:'', editId:null };
+let editOrig = null;   // 수정 전 기록 (취소·누적 계산용)
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -105,11 +111,12 @@ function addDays(s, n){ const [y,m,d]=s.split('-').map(Number); return new Date(
 function dow(s){ const [y,m,d]=s.split('-').map(Number); return new Date(Date.UTC(y,m-1,d)).getUTCDay(); }
 function monday(s){ return addDays(s, -((dow(s)+6)%7)); }
 function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('show'),1800); }
-async function call(fn, token, arg){
+async function call(fn, token, arg, arg2){
   const body = { token };
   if (fn === 'api_bootstrap') body.action = 'bootstrap';
   else if (fn === 'api_add') { body.action = 'add'; body.items = arg; }
   else if (fn === 'api_delete') { body.action = 'delete'; body.id = arg; }
+  else if (fn === 'api_update') { body.action = 'update'; body.id = arg; body.item = arg2; }
   let j;
   try {
     // text/plain 본문 → 사전요청 없이 Apps Script로 전달
@@ -169,16 +176,17 @@ function render(){
       <h2><span>${Number(sel.slice(5,7))}월 ${Number(sel.slice(8))}일 (${W[dow(sel)]})${sel===S.today?' · 오늘':''}</span>
           <span class="tot">${tot}<small>h</small></span></h2>
       ${list.length ? list.map(e=>`
-        <div class="entry"><div class="t"><div class="p">${esc(e.projName)}</div>
+        <div class="entry ${can?'tap':''} ${e.id===F.editId?'editing':''}"><div class="t" ${can?`onclick="editEntry('${e.id}')"`:''}><div class="p">${esc(e.projName)}</div>
           <div class="k">${esc(e.task)}${e.memo?' · '+esc(e.memo):''}</div></div>
-          <div class="hh">${e.hours}h</div>
+          <div class="hh" ${can?`onclick="editEntry('${e.id}')"`:''}>${e.hours}h</div>
           ${can?`<button class="x" onclick="del('${e.id}')" aria-label="삭제">×</button>`:''}</div>`).join('')
+        + (can && !F.editId ? '<div class="tap-hint">기록을 누르면 고칠 수 있어요</div>' : '')
         : `<div class="empty">아직 기록이 없습니다.</div>`}
       ${can && !list.length && prev ? `<button class="btn sec" onclick="copyFrom('${prev}')">${Number(prev.slice(5,7))}/${Number(prev.slice(8))} 기록 그대로 복사</button>`:''}
     </div>
 
-    ${can ? `<div class="card">
-      <h2><span>기록 추가</span></h2>
+    ${can ? `<div class="card ${F.editId ? 'edit-mode' : ''}">
+      <h2><span>${F.editId ? '기록 수정' : '기록 추가'}</span></h2>
       <label class="l">프로젝트</label>
       <select id="proj" onchange="F.projNo=this.value; F.task=''; render()">
         <option value="">선택하세요</option>
@@ -197,13 +205,29 @@ function render(){
       </div>
       <label class="l">메모 (선택)</label>
       <input type="text" id="memo" value="${esc(F.memo)}" oninput="F.memo=this.value" placeholder="예: 3차 패널 수정">
-      <button class="btn pri" id="save" onclick="save()" ${F.projNo&&F.task?'':'disabled'}>저장</button>
+      <button class="btn pri" id="save" onclick="save()" ${F.projNo&&F.task?'':'disabled'}>${F.editId ? '수정 저장' : '저장'}</button>
+      ${F.editId ? '<button class="btn sec" onclick="cancelEdit()">취소</button>' : ''}
     </div>` : `<div class="hint">${S.editDays}일보다 이전 기록은 관리자에게 수정을 요청해 주세요.</div>`}
     ${STANDALONE ? '' : '<div class="hint">홈 화면에 추가해 두면 앱처럼 쓸 수 있어요.<br>아이폰: 사파리 공유(□↑) → 홈 화면에 추가<br>갤럭시: 크롬 ⋮ → 홈 화면에 추가</div>'}`;
 }
 
-function pick(d){ sel=d; render(); }
-function shiftWeek(n){ weekStart=addDays(weekStart,n); sel = n<0 ? addDays(weekStart,4) : (addDays(weekStart,4)>S.today ? S.today : addDays(weekStart,4)); render(); }
+function pick(d){ if (F.editId) resetForm(); sel=d; render(); }
+function shiftWeek(n){ if (F.editId) resetForm(); weekStart=addDays(weekStart,n); sel = n<0 ? addDays(weekStart,4) : (addDays(weekStart,4)>S.today ? S.today : addDays(weekStart,4)); render(); }
+
+// 기록 수정: 누르면 아래 입력칸에 채워짐
+function editEntry(id){
+  const e = S.entries.find(x => x.id === id);
+  if (!e) return;
+  if (!S.projects.some(p => p.no === e.projNo))   // 완료된 프로젝트의 기록도 시간·메모는 고칠 수 있게
+    S.projects.push({ no:e.projNo, name:e.projName, type:e.type });
+  editOrig = e;
+  Object.assign(F, { projNo:e.projNo, task:e.task, hours:e.hours, memo:e.memo || '', editId:id });
+  render();
+  const c = document.querySelector('.card.edit-mode');
+  if (c) c.scrollIntoView({ behavior:'smooth', block:'start' });
+}
+function resetForm(){ Object.assign(F, { task:'', hours:8, memo:'', editId:null }); editOrig = null; }
+function cancelEdit(){ resetForm(); render(); }
 function setH(h){ F.hours=Math.min(24,Math.max(0.5,Math.round(h*2)/2)); render(); }
 
 // 프로젝트 누적 시간 (사내·휴무는 내 기록만)
@@ -214,25 +238,35 @@ function statLine(p){
     return `<div class="stat">내 기록 누적 <b>${fmtH(s.mine)}</b></div>`;
   return `<div class="stat"><span class="badge">${esc(p.type)}</span> 전체 누적 <b>${fmtH(s.total)}</b> · 참여 ${s.people}명<br>내 기록 ${fmtH(s.mine)} · 이번 달 전체 ${fmtH(s.month)}</div>`;
 }
-function bumpStats(items, sign){
+function bumpStats(items, sign, keepPeople){
   S.stats = S.stats || {};
   const ym = S.today.slice(0, 7);
   items.forEach(it => {
     const o = S.stats[it.projNo] || (S.stats[it.projNo] = { total:0, mine:0, month:0, people:0 });
-    if (sign > 0 && !o.mine) o.people += 1;
+    if (sign > 0 && o.mine <= 0 && !keepPeople) o.people += 1;   // 내가 처음 참여
     o.total += sign * it.hours; o.mine += sign * it.hours;
     if (it.date.slice(0, 7) === ym) o.month += sign * it.hours;
-    if (sign < 0 && o.mine <= 0) o.people = Math.max(0, o.people - 1);
+    if (sign < 0 && o.mine <= 0 && !keepPeople) o.people = Math.max(0, o.people - 1);
   });
 }
 
 async function save(){
   const b=$('#save'); b.disabled=true; b.textContent='저장 중…';
   try{
-    const items = [{date:sel, projNo:F.projNo, task:F.task, hours:F.hours, memo:F.memo}];
-    S.entries = await call('api_add', TOKEN, items);
-    bumpStats(items, 1);
-    F.memo=''; toast('저장했습니다'); render();
+    const item = {date:sel, projNo:F.projNo, task:F.task, hours:F.hours, memo:F.memo};
+    if (F.editId) {
+      const old = editOrig;
+      S.entries = await call('api_update', TOKEN, F.editId, item);
+      // 같은 프로젝트면 인원 수는 그대로, 프로젝트를 바꿨으면 양쪽 인원 수도 다시 계산
+      const same = old && old.projNo === item.projNo;
+      if (old) bumpStats([{ projNo:old.projNo, hours:old.hours, date:old.date }], -1, same);
+      bumpStats([item], 1, same);
+      resetForm(); toast('수정했습니다'); render();
+    } else {
+      S.entries = await call('api_add', TOKEN, [item]);
+      bumpStats([item], 1);
+      F.memo=''; toast('저장했습니다'); render();
+    }
   }catch(e){ fail(e); }
 }
 async function del(id){
@@ -241,6 +275,7 @@ async function del(id){
   try{
     S.entries = await call('api_delete', TOKEN, id);
     if (e0) bumpStats([e0], -1);
+    if (F.editId === id) resetForm();
     toast('삭제했습니다'); render();
   }catch(e){ fail(e); }
 }
