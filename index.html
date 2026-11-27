@@ -71,6 +71,9 @@
   .err { background:#fff; border-radius:14px; padding:24px; margin-top:40px; text-align:center; color:var(--sub); line-height:1.6; }
   .loading { text-align:center; color:var(--sub); padding:60px 0; }
   .hint { font-size:12px; color:var(--sub); text-align:center; margin-top:14px; line-height:1.5; }
+  .stat { margin-top:8px; padding:9px 12px; background:var(--or-tt); border-radius:10px; font-size:13px; color:var(--sub); line-height:1.5; }
+  .stat b { color:var(--or); font-size:15px; }
+  .badge { display:inline-block; background:var(--or); color:#fff; font-size:12px; font-weight:600; padding:2px 8px; border-radius:6px; margin-right:4px; vertical-align:1px; }
 </style>
 </head>
 <body>
@@ -130,7 +133,12 @@ function projectGroups(){
   const fixed = p => p.type==='사내업무' || p.type==='휴무';
   const rec = recent.map(by).filter(p=>p && !fixed(p)).slice(0,5);
   const rest = S.projects.filter(p=>!fixed(p) && rec.indexOf(p)<0);
-  return [['최근', rec], ['진행 중 프로젝트', rest], ['사내 · 휴무', S.projects.filter(fixed)]];
+  // 유형별로 묶기 (업무구분 시트의 유형 순서 = S.tasks 키 순서)
+  const types = Object.keys(S.tasks).filter(t => t!=='사내업무' && t!=='휴무');
+  rest.forEach(p => { if (types.indexOf(p.type) < 0) types.push(p.type); });
+  return [['최근', rec]]
+    .concat(types.map(t => [t, rest.filter(p => p.type === t)]))
+    .concat([['사내 · 휴무', S.projects.filter(fixed)]]);
 }
 
 function render(){
@@ -175,8 +183,9 @@ function render(){
       <select id="proj" onchange="F.projNo=this.value; F.task=''; render()">
         <option value="">선택하세요</option>
         ${projectGroups().filter(g=>g[1].length).map(([g,ps])=>`<optgroup label="${g}">${ps.map(p=>
-          `<option value="${esc(p.no)}" ${p.no===F.projNo?'selected':''}>${esc(p.name)}</option>`).join('')}</optgroup>`).join('')}
+          `<option value="${esc(p.no)}" ${p.no===F.projNo?'selected':''}>${esc(p.name)}${g==='최근' ? ' · '+esc(p.type) : ''}</option>`).join('')}</optgroup>`).join('')}
       </select>
+      ${p ? statLine(p) : ''}
       ${p ? `<label class="l">업무구분 · ${esc(p.type)}</label>
         <div class="chips">${tasks.map(t=>`<button class="chip ${t===F.task?'on':''}" onclick="F.task=${esc(JSON.stringify(t))}; render()">${esc(t)}</button>`).join('')}</div>`:''}
       <label class="l">시간 (0.5 단위)</label>
@@ -197,22 +206,49 @@ function pick(d){ sel=d; render(); }
 function shiftWeek(n){ weekStart=addDays(weekStart,n); sel = n<0 ? addDays(weekStart,4) : (addDays(weekStart,4)>S.today ? S.today : addDays(weekStart,4)); render(); }
 function setH(h){ F.hours=Math.min(24,Math.max(0.5,Math.round(h*2)/2)); render(); }
 
+// 프로젝트 누적 시간 (사내·휴무는 내 기록만)
+const fmtH = h => (Math.round(h * 10) / 10).toLocaleString('ko-KR') + 'h';
+function statLine(p){
+  const s = (S.stats || {})[p.no] || { total:0, mine:0, month:0, people:0 };
+  if (p.type === '사내업무' || p.type === '휴무')
+    return `<div class="stat">내 기록 누적 <b>${fmtH(s.mine)}</b></div>`;
+  return `<div class="stat"><span class="badge">${esc(p.type)}</span> 전체 누적 <b>${fmtH(s.total)}</b> · 참여 ${s.people}명<br>내 기록 ${fmtH(s.mine)} · 이번 달 전체 ${fmtH(s.month)}</div>`;
+}
+function bumpStats(items, sign){
+  S.stats = S.stats || {};
+  const ym = S.today.slice(0, 7);
+  items.forEach(it => {
+    const o = S.stats[it.projNo] || (S.stats[it.projNo] = { total:0, mine:0, month:0, people:0 });
+    if (sign > 0 && !o.mine) o.people += 1;
+    o.total += sign * it.hours; o.mine += sign * it.hours;
+    if (it.date.slice(0, 7) === ym) o.month += sign * it.hours;
+    if (sign < 0 && o.mine <= 0) o.people = Math.max(0, o.people - 1);
+  });
+}
+
 async function save(){
   const b=$('#save'); b.disabled=true; b.textContent='저장 중…';
   try{
-    S.entries = await call('api_add', TOKEN, [{date:sel, projNo:F.projNo, task:F.task, hours:F.hours, memo:F.memo}]);
+    const items = [{date:sel, projNo:F.projNo, task:F.task, hours:F.hours, memo:F.memo}];
+    S.entries = await call('api_add', TOKEN, items);
+    bumpStats(items, 1);
     F.memo=''; toast('저장했습니다'); render();
   }catch(e){ fail(e); }
 }
 async function del(id){
   if(!confirm('이 기록을 삭제할까요?')) return;
-  try{ S.entries = await call('api_delete', TOKEN, id); toast('삭제했습니다'); render(); }catch(e){ fail(e); }
+  const e0 = S.entries.find(x=>x.id===id);
+  try{
+    S.entries = await call('api_delete', TOKEN, id);
+    if (e0) bumpStats([e0], -1);
+    toast('삭제했습니다'); render();
+  }catch(e){ fail(e); }
 }
 async function copyFrom(d){
   const items = S.entries.filter(e=>e.date===d).map(e=>({date:sel, projNo:e.projNo, task:e.task, hours:e.hours, memo:''}))
     .filter(it=>S.projects.some(p=>p.no===it.projNo));
   if(!items.length) return toast('복사할 수 있는 기록이 없습니다');
-  try{ S.entries = await call('api_add', TOKEN, items); toast(items.length+'건 복사했습니다'); render(); }catch(e){ fail(e); }
+  try{ S.entries = await call('api_add', TOKEN, items); bumpStats(items, 1); toast(items.length+'건 복사했습니다'); render(); }catch(e){ fail(e); }
 }
 
 function useCode(){
