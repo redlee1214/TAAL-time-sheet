@@ -150,7 +150,7 @@ async function call(fn, token, arg, arg2){
   else if (fn === 'api_add') { body.action = 'add'; body.items = arg; }
   else if (fn === 'api_delete') { body.action = 'delete'; body.id = arg; }
   else if (fn === 'api_update') { body.action = 'update'; body.id = arg; body.item = arg2; }
-  else if (fn === 'api_admin') body.action = 'admin';
+  else if (fn === 'api_admin') { body.action = 'admin'; if (arg !== undefined && arg !== null) body.offset = arg; }
   let j;
   try {
     // text/plain 본문 → 사전요청 없이 Apps Script로 전달
@@ -194,11 +194,13 @@ async function setView(v){
   VIEW = v; render();
   if (v === 'admin') await loadAdmin();
 }
-async function loadAdmin(){
+async function loadAdmin(offset){
+  if (offset === undefined && A && !A.error) offset = A.offset;   // 새로고침은 보던 주 그대로
   A = null; render();
-  try { A = await call('api_admin', TOKEN); } catch(e) { A = { error: (e && e.message) || '불러오지 못했습니다' }; }
+  try { A = await call('api_admin', TOKEN, offset === undefined ? null : offset); } catch(e) { A = { error: (e && e.message) || '불러오지 못했습니다' }; }
   render();
 }
+function weekName(o){ return o === 0 ? '이번 주' : o === -1 ? '지난주' : `${-o}주 전`; }
 function renderAdmin(){
   if (!A) return tabs() + '<div class="loading">불러오는 중…</div>';
   if (A.error) return tabs() + `<div class="err">${esc(A.error)}</div>`;
@@ -209,11 +211,16 @@ function renderAdmin(){
     <div class="kpis">
       <div class="kpi"><div class="v">${fmtH(A.monthTotal)}</div><div class="l">${Number(A.ym.slice(5))}월 전체 시간</div></div>
       <div class="kpi"><div class="v">${A.projects.length}</div><div class="l">진행 중 프로젝트</div></div>
-      <div class="kpi ${A.missing?'warn':''}"><div class="v">${A.missing}</div><div class="l">이번 주 미입력</div></div>
+      <div class="kpi ${A.missing?'warn':''}"><div class="v">${A.missing}</div><div class="l">${weekName(A.offset)} 미입력</div></div>
     </div>
 
     <div class="card">
-      <h2><span>이번 주 입력 현황</span><span class="dl">${dayLbl}</span></h2>
+      <div class="weeknav" style="margin:-4px 0 8px">
+        <button onclick="loadAdmin(${A.offset - 1})">‹ 이전 주</button>
+        <span><b style="color:var(--ink)">${weekName(A.offset)}</b> ${md(A.weekDays[0].date)} – ${md(A.weekDays[4].date)}</span>
+        <button onclick="loadAdmin(${A.offset + 1})" ${A.offset >= 0 ? 'disabled style="opacity:.3"' : ''}>다음 주 ›</button>
+      </div>
+      <h2><span>입력 현황</span><span class="dl">${dayLbl}</span></h2>
       ${A.staff.map(s => `<div class="srow"><div class="nm">${esc(s.name)}<small>${esc(s.employ||'')}</small></div>
         <div class="dots">${s.days.map((h,i) => { const w = A.weekDays[i];
           const cls = 'd-' + (h ? 'full' : (w.off ? 'off' : (w.future || w.date === A.today ? 'todo' : 'miss')));
