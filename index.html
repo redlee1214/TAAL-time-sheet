@@ -171,7 +171,7 @@
 <div class="wrap">
   <header><div class="brand"><span class="logo" role="button" aria-label="TAAL" onclick="toggleSw()"></span><span class="sw" id="sw"></span></div><div class="me" id="me"></div></header>
   <div id="app"><div class="loading">불러오는 중…</div></div>
-<div class="ver">v1204.1727</div>
+<div class="ver">v1204.1730</div>
 </div>
 <div class="toast" id="toast"></div>
 
@@ -432,7 +432,7 @@ function renderLeave(){
   if (Lv.all) {
     h += `<div class="card"><h2><span>직원별 연차 · ${Lv.year}년</span></h2>
       <div class="grid5 hd"><span>이름</span><span>부여</span><span>사용</span><span>예정</span><span>남음</span></div>
-      ${Lv.all.map(s => `<div class="grid5"><span>${esc(s.name)}<small>${esc(s.position || '')}${s.hire ? ' · ' + esc(String(s.hire).slice(0, 7).replace('-', '.')) + ' 입사' : ''}</small></span>
+      ${Lv.all.map(s => `<div class="grid5"><span>${esc(s.name)}<small>${s.absence ? `<b style="color:var(--or);font-weight:600">${esc(s.absence)}</b> · ` : ''}${esc(s.position || '')}${s.hire ? ' · ' + esc(String(s.hire).slice(0, 7).replace('-', '.')) + ' 입사' : ''}</small></span>
         <span>${s.grant === null ? '-' : s.grant}</span><span>${s.used}</span><span>${s.plan || '-'}</span>
         <span style="font-weight:700;${s.remain !== null && s.remain <= 0 ? 'color:var(--or)' : ''}">${s.remain === null ? '-' : s.remain}</span></div>`).join('')}
       <div class="hint" style="text-align:left">정규직만 표시. 직원 탭 N열 입사일로 자동 계산: 입사한 해 한 달에 1일, 다음 해 15일, 4년째부터 2년마다 +1 (최대 25일).<br>M열 '연차(일)'에 값을 넣으면 그 값이 우선. '-' = 아직 입력 안 됨</div>
