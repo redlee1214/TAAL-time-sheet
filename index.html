@@ -127,7 +127,8 @@
   .rf { border:none; background:none; color:var(--or); font:inherit; font-size:13px; font-weight:600; padding:0; }
   input[type=date] { width:100%; font:inherit; font-size:16px; padding:11px 12px; border:1px solid var(--line); border-radius:10px; background:#fff; color:var(--ink); min-height:46px; -webkit-appearance:none; }
   .drange { display:flex; align-items:center; gap:8px; }
-  .drange span { color:var(--sub); }
+  .drange span { color:var(--sub); flex:none; }
+  .drange input { flex:1 1 0; min-width:0; width:auto; padding:11px 8px; }
   .lrow { display:flex; align-items:center; gap:10px; padding:9px 0; border-top:1px solid var(--line); font-size:14px; }
   .lrow:first-of-type { border-top:none; }
   .lrow .ld { width:78px; flex:none; font-weight:600; }
@@ -152,7 +153,7 @@
 <div class="wrap">
   <header><div class="brand"><span class="logo" role="button" aria-label="TAAL" onclick="toggleSw()"></span><span class="sw" id="sw"></span></div><div class="me" id="me"></div></header>
   <div id="app"><div class="loading">불러오는 중…</div></div>
-<div class="ver">v1204.1608</div>
+<div class="ver">v1204.1610</div>
 </div>
 <div class="toast" id="toast"></div>
 
