@@ -19,6 +19,7 @@
   html,body { margin:0; background:var(--bg); color:var(--ink); font-family:Pretendard,-apple-system,sans-serif; font-size:16px; }
   .wrap { max-width:480px; margin:0 auto; padding:env(safe-area-inset-top) 16px calc(120px + env(safe-area-inset-bottom)); }
   .code-in { display:flex; gap:8px; margin-top:16px; } .code-in input { flex:1; }
+  @media (display-mode: standalone) { header { padding-top:44px; } }
   header { display:flex; align-items:center; justify-content:space-between; padding:18px 0 10px; }
   header img { height:22px; width:auto; }
   header .me { font-size:14px; color:var(--sub); }
@@ -443,6 +444,27 @@ async function copyFrom(d){
 
 function start(){ sel = S.today; weekStart = monday(S.today); }
 
+let lastSync = 0;
+async function refresh(){
+  if (SYNCING) return;
+  SYNCING = true; if (S) showMe();
+  try{
+    const fresh = await call('api_bootstrap', TOKEN);
+    const first = !S, oldToday = S && S.today;
+    // 저장한 기록이 아직 서버로 가는 중이면 목록·누적은 그 응답을 기다림
+    if (S && INFLIGHT) { fresh.entries = S.entries; fresh.stats = S.stats; }
+    S = fresh; lastSync = Date.now();
+    // 처음이거나 날짜가 바뀌었는데 '오늘'을 보고 있었다면 새 오늘로
+    if (first || (oldToday !== S.today && sel === oldToday)) { if (F.editId) resetForm(); start(); }
+    SYNCING = false; showMe(); render(); saveCache();
+    if (VIEW === 'admin') loadAdmin();
+  }catch(e){
+    SYNCING = false;
+    if (!S) $('#app').innerHTML = `<div class="err">${esc((e&&e.message)||'불러오지 못했습니다')}</div>`;
+    else { showMe(); toast('최신 정보를 불러오지 못했습니다'); }
+  }
+}
+
 function useCode(){
   const c = ($('#code').value || '').trim().replace(/^.*[?&]u=/, '');
   if (!c) return;
@@ -459,22 +481,14 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
   }
   const cached = loadCache();
   if (cached && cached.me && cached.entries) {
-    S = cached; S.today = localToday(); SYNCING = true;
+    S = cached; S.today = localToday();
     start(); showMe(); render();
   }
-  try{
-    const fresh = await call('api_bootstrap', TOKEN);
-    const first = !S;
-    // 열자마자 저장한 기록이 아직 서버로 가는 중이면 목록·누적은 그 응답을 기다림
-    if (S && INFLIGHT) { fresh.entries = S.entries; fresh.stats = S.stats; }
-    S = fresh;
-    if (first) start();
-    SYNCING = false; showMe(); render(); saveCache();
-  }catch(e){
-    SYNCING = false;
-    if (!S) $('#app').innerHTML = `<div class="err">${esc((e&&e.message)||'불러오지 못했습니다')}</div>`;
-    else { showMe(); toast('최신 정보를 불러오지 못했습니다'); }
-  }
+  await refresh();
+  // 홈 화면 앱은 닫지 않고 다시 열면 예전 화면 그대로라, 다시 보일 때 2분 넘었으면 새로 불러옴
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && Date.now() - lastSync > 120000) refresh();
+  });
 })();
 </script>
 </body>
