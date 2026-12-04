@@ -125,6 +125,26 @@
   .bar div { height:100%; background:#808184; }
   .bar div.hi { background:var(--or); }
   .rf { border:none; background:none; color:var(--or); font:inherit; font-size:13px; font-weight:600; padding:0; }
+  input[type=date] { width:100%; font:inherit; font-size:16px; padding:11px 12px; border:1px solid var(--line); border-radius:10px; background:#fff; color:var(--ink); min-height:46px; -webkit-appearance:none; }
+  .drange { display:flex; align-items:center; gap:8px; }
+  .drange span { color:var(--sub); }
+  .lrow { display:flex; align-items:center; gap:10px; padding:9px 0; border-top:1px solid var(--line); font-size:14px; }
+  .lrow:first-of-type { border-top:none; }
+  .lrow .ld { width:78px; flex:none; font-weight:600; }
+  .lrow .lt { flex:1; min-width:0; }
+  .lrow .lt small { color:var(--sub); font-size:12px; margin-left:4px; }
+  .lrow .ln { font-weight:700; width:42px; text-align:right; }
+  .lrow .x { border:none; background:none; color:#BBB; font-size:20px; padding:0 4px; width:28px; flex:none; }
+  .lrow.past { color:var(--sub); }
+  .lrow.past .ld { font-weight:500; }
+  .lsub { font-size:12px; color:var(--sub); margin:14px 0 2px; font-weight:600; }
+  .lsub:first-of-type { margin-top:0; }
+  .grid5 { display:grid; grid-template-columns:minmax(0,1fr) repeat(4,44px); gap:4px; align-items:center; font-size:13px; padding:8px 0; border-top:1px solid var(--line); text-align:right; }
+  .grid5 > :first-child { text-align:left; font-weight:600; font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .grid5 small { font-weight:400; color:var(--sub); font-size:11px; margin-left:4px; }
+  .grid5.hd { border-top:none; font-size:11px; color:var(--sub); padding-top:0; }
+  .grid5.hd > :first-child { font-size:11px; font-weight:500; }
+  .lock { font-size:11px; color:var(--sub); }
   .badge { display:inline-block; background:var(--or); color:#fff; font-size:12px; font-weight:600; padding:2px 8px; border-radius:6px; margin-right:4px; vertical-align:1px; }
 </style>
 </head>
@@ -132,7 +152,7 @@
 <div class="wrap">
   <header><div class="brand"><span class="logo" role="button" aria-label="TAAL" onclick="toggleSw()"></span><span class="sw" id="sw"></span></div><div class="me" id="me"></div></header>
   <div id="app"><div class="loading">불러오는 중…</div></div>
-<div class="ver">v1204.1528</div>
+<div class="ver">v1204.1608</div>
 </div>
 <div class="toast" id="toast"></div>
 
@@ -184,6 +204,8 @@ async function call(fn, token, arg, arg2){
   else if (fn === 'api_delete') { body.action = 'delete'; body.id = arg; }
   else if (fn === 'api_update') { body.action = 'update'; body.id = arg; body.item = arg2; }
   else if (fn === 'api_admin') { body.action = 'admin'; if (arg !== undefined && arg !== null) body.offset = arg; }
+  else if (fn === 'api_leaveAdd') { body.action = 'leaveAdd'; body.item = arg; }
+  else if (fn === 'api_leaveDelete') { body.action = 'leaveDelete'; body.id = arg; }
   let j;
   try {
     // text/plain 본문 → 사전요청 없이 Apps Script로 전달
@@ -252,12 +274,14 @@ async function send(fn, args, undo){
 }
 
 // ── 관리자 화면 ──
-let VIEW = 'me';      // 'me' | 'admin'
+let VIEW = 'me';      // 'me'(타임시트) | 'leave'(연차) | 'admin'(관리)
 let A = null;         // 관리자 데이터
 function tabs(){
-  if (!S.me.isAdmin || S.me.records === false) return '';   // 관리 전용 계정은 탭 없이 관리 화면만
-  return `<div class="tabs"><button class="${VIEW==='me'?'on':''}" onclick="setView('me')">내 기록</button>
-    <button class="${VIEW==='admin'?'on':''}" onclick="setView('admin')">관리</button></div>`;
+  const t = [];
+  if (S.me.records !== false) t.push(['me', '타임시트']);
+  t.push(['leave', '연차']);
+  if (S.me.isAdmin) t.push(['admin', '관리']);
+  return `<div class="tabs">${t.map(([v, n]) => `<button class="${VIEW===v?'on':''}" onclick="setView('${v}')">${n}</button>`).join('')}</div>`;
 }
 async function setView(v){
   VIEW = v; render();
@@ -313,18 +337,135 @@ function renderAdmin(){
     </div>`;
 }
 
+// ── 연차 ── (1월 1일 기준, 이월 없음, 승인 없이 등록 즉시 확정)
+const LEAVE_TASKS = ['연차', '반차'];
+const LTYPES = { '연차': 1, '오전 반차': 0.5, '오후 반차': 0.5, '공가': 0 };
+const LF = { type:'연차', from:'', to:'', memo:'', busy:false };
+const isHalf = t => /반차/.test(t);
+const fmtD = d => (Math.round(d * 10) / 10) + '일';
+const md2 = d => `${Number(d.slice(5,7))}/${Number(d.slice(8))}(${W[dow(d)]})`;
+function leaveDays(){   // 고른 기간의 근무일 (주말·공휴일 제외)
+  const Lv = S.leave || {}, hol = Lv.holidays || S.holidays || [];
+  const to = isHalf(LF.type) ? LF.from : (LF.to || LF.from);
+  if (!LF.from || to < LF.from) return [];
+  const out = [];
+  for (let d = LF.from, i = 0; d <= to && i < 400; d = addDays(d, 1), i++) { const w = dow(d); if (w && w !== 6 && hol.indexOf(d) < 0) out.push(d); }
+  return out;
+}
+function setLF(k, v){
+  LF[k] = v;
+  if (k === 'from' && (!LF.to || LF.to < v)) LF.to = v;
+  render();
+}
+function renderLeave(){
+  const Lv = S.leave;
+  if (!Lv) return tabs() + '<div class="loading">불러오는 중…</div>';
+  if (!LF.from) { LF.from = S.today; LF.to = S.today; }
+  const mine = S.me.records !== false;
+  let h = tabs();
+  if (mine) {
+    const g = Lv.grant, remain = g === null || g === undefined ? null : g - Lv.used - Lv.plan;
+    h += `<div class="kpis">
+      <div class="kpi"><div class="v">${g === null || g === undefined ? '-' : fmtD(g)}</div><div class="l">${Lv.year}년 연차</div></div>
+      <div class="kpi"><div class="v">${fmtD(Lv.used)}</div><div class="l">사용${Lv.plan ? ` · 예정 ${fmtD(Lv.plan)}` : ''}</div></div>
+      <div class="kpi ${remain !== null && remain <= 0 ? 'warn' : ''}"><div class="v">${remain === null ? '-' : fmtD(remain)}</div><div class="l">남은 연차</div></div>
+    </div>
+    ${g === null || g === undefined ? '<div class="hint" style="margin:-4px 0 12px">올해 연차 일수가 아직 입력되지 않았습니다. 관리자에게 알려 주세요.</div>' : ''}`;
+
+    const days = leaveDays(), per = LTYPES[LF.type], need = days.length * per;
+    const memoReq = LF.type === '공가';
+    const ok = days.length && (!memoReq || LF.memo.trim()) && !LF.busy && LF.from >= Lv.editFrom;
+    h += `<div class="card">
+      <h2><span>연차 등록</span><small style="font-size:12px;color:var(--sub);font-weight:500">승인 없이 바로 확정</small></h2>
+      <div class="chips">${Object.keys(LTYPES).map(t => `<button class="chip ${t===LF.type?'on':''}" onclick="setLF('type', ${esc(JSON.stringify(t))})">${t}</button>`).join('')}</div>
+      <label class="l">${isHalf(LF.type) ? '날짜' : '기간 (하루면 같은 날짜)'}</label>
+      ${isHalf(LF.type)
+        ? `<input type="date" value="${LF.from}" min="${Lv.editFrom}" onchange="setLF('from', this.value)">`
+        : `<div class="drange"><input type="date" value="${LF.from}" min="${Lv.editFrom}" onchange="setLF('from', this.value)"><span>~</span>
+           <input type="date" value="${LF.to}" min="${LF.from}" onchange="setLF('to', this.value)"></div>`}
+      <div class="stat">${!LF.from ? '날짜를 골라 주세요' : LF.from < Lv.editFrom ? `${Lv.editFrom} 이전 날짜는 관리자에게 요청해 주세요`
+        : !days.length ? '고른 날짜가 주말·공휴일입니다'
+        : `${days.length > 1 ? `근무일 <b>${days.length}</b>일 (주말·공휴일 제외) · ` : `${md2(days[0])} · `}${per ? `<b>${fmtD(need)}</b> 차감` : '차감 없음'}`}</div>
+      <label class="l">메모 ${memoReq ? '(필수) · 사유' : '(선택)'}</label>
+      <input type="text" value="${esc(LF.memo)}" oninput="LF.memo=this.value; updLeave()" placeholder="${memoReq ? '예: 예비군, 건강검진, 프로젝트 휴가' : '예: 가족 행사'}">
+      <button class="btn pri" id="lsave" onclick="addLeave()" ${ok ? '' : 'disabled'}>${LF.busy ? '등록 중…' : '등록'}</button>
+      <div class="hint" style="margin-top:10px">등록하면 타임시트에도 휴무(${isHalf(LF.type) ? '4h' : '8h'})가 자동으로 들어갑니다.<br>남은 연차는 다음 해로 넘어가지 않습니다 (1월 1일 기준).</div>
+    </div>`;
+
+    const fut = Lv.mine.filter(x => x.date > S.today), past = Lv.mine.filter(x => x.date <= S.today).reverse();
+    const row = x => `<div class="lrow ${x.date <= S.today ? 'past' : ''}"><div class="ld">${md2(x.date)}</div>
+      <div class="lt">${esc(x.type)}${x.memo ? `<small>${esc(x.memo)}</small>` : ''}</div><div class="ln">${x.days ? fmtD(x.days) : '-'}</div>
+      ${x.date >= Lv.editFrom ? `<button class="x" onclick="delLeave('${x.id}')" aria-label="삭제">×</button>` : '<span style="width:28px"></span>'}</div>`;
+    h += `<div class="card"><h2><span>내 연차 · ${Lv.year}년</span></h2>
+      ${Lv.mine.length ? (fut.length ? '<div class="lsub">예정</div>' + fut.map(row).join('') : '')
+        + (past.length ? '<div class="lsub">사용</div>' + past.map(row).join('') : '')
+        : '<div class="empty">올해 등록한 연차가 없습니다.</div>'}
+    </div>`;
+  }
+
+  h += `<div class="card"><h2><span>팀 휴가 일정</span><small style="font-size:12px;color:var(--sub);font-weight:500">앞으로 60일</small></h2>
+    ${Lv.team.length ? Lv.team.map(x => `<div class="lrow ${x.date === S.today ? '' : ''}"><div class="ld">${x.date === S.today ? '오늘' : md2(x.date)}</div>
+      <div class="lt">${esc(x.name)}${x.me ? ' <small>나</small>' : ''}</div><div style="font-size:13px;color:var(--sub)">${esc(x.type)}</div></div>`).join('')
+      : '<div class="empty">예정된 휴가가 없습니다.</div>'}
+  </div>`;
+
+  if (Lv.all) {
+    h += `<div class="card"><h2><span>직원별 연차 · ${Lv.year}년</span></h2>
+      <div class="grid5 hd"><span>이름</span><span>부여</span><span>사용</span><span>예정</span><span>남음</span></div>
+      ${Lv.all.map(s => `<div class="grid5"><span>${esc(s.name)}<small>${esc(s.position || '')}</small></span>
+        <span>${s.grant === null ? '-' : s.grant}</span><span>${s.used}</span><span>${s.plan || '-'}</span>
+        <span style="font-weight:700;${s.remain !== null && s.remain <= 0 ? 'color:var(--or)' : ''}">${s.remain === null ? '-' : s.remain}</span></div>`).join('')}
+      <div class="hint" style="text-align:left">부여 일수는 구글 시트 직원 탭 M열 '연차(일)'에서 고칩니다. '-' = 아직 입력 안 됨</div>
+    </div>`;
+  }
+  return h;
+}
+function updLeave(){
+  const b = $('#lsave'); if (!b) return;
+  const days = leaveDays();
+  b.disabled = !(days.length && (LF.type !== '공가' || LF.memo.trim()) && !LF.busy && LF.from >= S.leave.editFrom);
+}
+function applyLeave(r){
+  S.leave = r.leave;
+  if (!INFLIGHT) S.entries = r.entries;
+  saveCache(); render();
+}
+async function addLeave(){
+  const Lv = S.leave, days = leaveDays(), need = days.length * LTYPES[LF.type];
+  if (!days.length || LF.busy) return;
+  if (Lv.grant !== null && Lv.grant !== undefined && need && Lv.grant - Lv.used - Lv.plan - need < 0
+      && !confirm(`남은 연차(${fmtD(Lv.grant - Lv.used - Lv.plan)})보다 많습니다. 그래도 등록할까요?`)) return;
+  LF.busy = true; render();
+  try {
+    const r = await call('api_leaveAdd', TOKEN, { type:LF.type, from:LF.from, to:isHalf(LF.type) ? LF.from : LF.to, memo:LF.memo });
+    LF.busy = false; LF.memo = '';
+    applyLeave(r);
+    toast(`${r.added}일 등록했습니다`);
+  } catch(e) { LF.busy = false; fail(e); }
+}
+async function delLeave(id){
+  const x = S.leave.mine.find(m => m.id === id);
+  if (!x || !confirm(`${md2(x.date)} ${x.type}을(를) 취소할까요?\n타임시트의 휴무 기록도 같이 지워집니다.`)) return;
+  const keep = S.leave.mine;
+  S.leave.mine = keep.filter(m => m !== x); render();
+  try { applyLeave(await call('api_leaveDelete', TOKEN, id)); toast('취소했습니다'); }
+  catch(e) { S.leave.mine = keep; fail(e); }
+}
+
 function render(){
   if(!S) return;
   if (S.me.records === false) {          // 관리 전용 (대표·교수 등)
     if (!S.me.isAdmin) { $('#app').innerHTML = '<div class="err">기록 대상이 아닌 계정입니다.<br>관리자에게 문의해 주세요.</div>'; return; }
-    VIEW = 'admin';
+    if (VIEW === 'me') VIEW = 'admin';
   }
   if (VIEW === 'admin') { $('#app').innerHTML = renderAdmin(); return; }
+  if (VIEW === 'leave') { $('#app').innerHTML = renderLeave(); return; }
   const days = [...Array(7)].map((_,i)=>addDays(weekStart,i));
   const list = S.entries.filter(e=>e.date===sel);
   const tot = dayHours(sel);
   const p = S.projects.find(x=>x.no===F.projNo);
-  const tasks = p ? (S.tasks[p.type]||[]) : [];
+  // 연차·반차는 연차 탭에서 (예전 기록을 고칠 때만 그 업무구분을 남겨 둠)
+  const tasks = p ? (S.tasks[p.type]||[]).filter(t => p.type !== '휴무' || LEAVE_TASKS.indexOf(t) < 0 || (editOrig && editOrig.task === t)) : [];
   if(p && tasks.indexOf(F.task)<0) F.task = tasks.length===1 ? tasks[0] : '';
   const can = editable(sel);
   const prev = (()=>{ let d=addDays(sel,-1); for(let i=0;i<14;i++){ if(dayHours(d)>0) return d; d=addDays(d,-1);} return null; })();
@@ -345,9 +486,9 @@ function render(){
     <div class="card">
       <h2><span>${Number(sel.slice(5,7))}월 ${Number(sel.slice(8))}일 (${W[dow(sel)]})${sel===S.today?' · 오늘':''}</span>
           <span class="tot">${tot}<small>h</small></span></h2>
-      ${list.length ? list.map(e=>{ const ok = can && !e.pending; return `
+      ${list.length ? list.map(e=>{ const ok = can && !e.pending && e.src !== 'leave'; return `
         <div class="entry ${ok?'tap':''} ${e.id===F.editId?'editing':''}" ${e.pending?'style="opacity:.55"':''}><div class="t" ${ok?`onclick="editEntry('${e.id}')"`:''}><div class="p">${esc(e.projName)}</div>
-          <div class="k">${e.pending?'저장 중… · ':''}${esc(e.task)}${e.memo?' · '+esc(e.memo):''}</div></div>
+          <div class="k">${e.pending?'저장 중… · ':''}${esc(e.task)}${e.memo?' · '+esc(e.memo):''}${e.src==='leave'?' · <span class="lock">연차 탭에서 관리</span>':''}</div></div>
           <div class="hh" ${ok?`onclick="editEntry('${e.id}')"`:''}>${e.hours}h</div>
           ${ok?`<button class="x" onclick="del('${e.id}')" aria-label="삭제">×</button>`:''}</div>`; }).join('')
         + (can && !F.editId ? '<div class="tap-hint">기록을 누르면 고칠 수 있어요</div>' : '')
@@ -365,7 +506,8 @@ function render(){
       </select>
       ${p ? statLine(p) : ''}
       ${p ? `<label class="l">업무구분 · ${esc(p.type)}</label>
-        <div class="chips">${tasks.map(t=>`<button class="chip ${t===F.task?'on':''}" onclick="F.task=${esc(JSON.stringify(t))}; render()">${esc(t)}</button>`).join('')}</div>`:''}
+        <div class="chips">${tasks.map(t=>`<button class="chip ${t===F.task?'on':''}" onclick="F.task=${esc(JSON.stringify(t))}; render()">${esc(t)}</button>`).join('')}</div>
+        ${p.type==='휴무' ? `<div class="stat">연차·반차는 <a href="#" onclick="setView('leave'); return false" style="color:var(--or); font-weight:600">연차 탭</a>에서 등록하면 여기에 자동으로 들어옵니다.</div>` : ''}`:''}
       <label class="l">시간 (0.5 단위)</label>
       <div class="hours">
         <button class="step" onclick="setH(F.hours-0.5)">−</button>
@@ -480,7 +622,7 @@ async function del(id){
   if (await send('api_delete', [id], () => { S.entries.push(e0); bumpStats([e0], 1); })) toast('삭제했습니다');
 }
 async function copyFrom(d){
-  const items = S.entries.filter(e=>e.date===d && !e.pending).map(e=>({date:sel, projNo:e.projNo, task:e.task, hours:e.hours, memo:isReview(e.projNo) ? e.memo : ''}))
+  const items = S.entries.filter(e=>e.date===d && !e.pending && e.src!=='leave').map(e=>({date:sel, projNo:e.projNo, task:e.task, hours:e.hours, memo:isReview(e.projNo) ? e.memo : ''}))
     .filter(it=>S.projects.some(p=>p.no===it.projNo));
   if(!items.length) return toast('복사할 수 있는 기록이 없습니다');
   const undo = addLocal(items);
