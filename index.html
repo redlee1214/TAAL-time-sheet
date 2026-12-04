@@ -146,6 +146,24 @@
   .grid5.hd { border-top:none; font-size:11px; color:var(--sub); padding-top:0; }
   .grid5.hd > :first-child { font-size:11px; font-weight:500; }
   .lock { font-size:11px; color:var(--sub); }
+  .cal { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); border-top:1px solid var(--line); border-left:1px solid var(--line); }
+  .cal .cw { font-size:11px; color:var(--sub); text-align:center; padding:5px 0; border-right:1px solid var(--line); border-bottom:1px solid var(--line); }
+  .cd { min-height:64px; padding:3px 2px 4px; border-right:1px solid var(--line); border-bottom:1px solid var(--line); cursor:pointer; min-width:0; overflow:hidden; }
+  .cd .cn { font-size:12px; font-weight:600; padding:0 2px; }
+  .cd.out { background:#FAFAFA; }
+  .cd.out .cn, .cd.out .cl { opacity:.4; }
+  .sun .cn, .cw.sun, .cd .ch { color:var(--or); }
+  .sat .cn, .cw.sat { color:#6081C1; }
+  .cd .ch { font-size:9px; line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding:0 2px; }
+  .cd.today .cn { display:inline-block; background:var(--ink); color:#fff !important; border-radius:9px; padding:0 5px; }
+  .cd.sel { background:var(--or-tt); box-shadow:inset 0 0 0 2px var(--or); }
+  .cl { font-size:10px; line-height:15px; margin-top:2px; padding:0 3px; border-radius:4px; white-space:nowrap; overflow:hidden; text-overflow:clip; letter-spacing:-.4px; }
+  .cm { font-size:10px; color:var(--sub); padding:0 3px; }
+  .c-full { background:var(--or); color:#fff; }
+  .c-half { background:var(--or-t); color:var(--or); }
+  .c-off { background:#E6E6E6; color:#555; }
+  .legend i.c-full, .legend i.c-half, .legend i.c-off { border-radius:3px; }
+  .cdet { margin-top:12px; }
   .badge { display:inline-block; background:var(--or); color:#fff; font-size:12px; font-weight:600; padding:2px 8px; border-radius:6px; margin-right:4px; vertical-align:1px; }
 </style>
 </head>
@@ -153,7 +171,7 @@
 <div class="wrap">
   <header><div class="brand"><span class="logo" role="button" aria-label="TAAL" onclick="toggleSw()"></span><span class="sw" id="sw"></span></div><div class="me" id="me"></div></header>
   <div id="app"><div class="loading">불러오는 중…</div></div>
-<div class="ver">v1204.1721</div>
+<div class="ver">v1204.1726</div>
 </div>
 <div class="toast" id="toast"></div>
 
@@ -375,11 +393,12 @@ function renderLeave(){
     </div>
     ${g === null || g === undefined ? '<div class="hint" style="margin:-4px 0 12px">올해 연차 일수가 아직 입력되지 않았습니다. 관리자에게 알려 주세요.</div>' : ''}`;
   }
+  h += renderCal(Lv);
   if (mine) {
     const days = leaveDays(), per = LTYPES[LF.type], need = days.length * per;
     const memoReq = LF.type === '공가';
     const ok = days.length && (!memoReq || LF.memo.trim()) && !LF.busy && LF.from >= Lv.editFrom;
-    h += `<div class="card">
+    h += `<div class="card" id="lform">
       <h2><span>연차 등록</span><small style="font-size:12px;color:var(--sub);font-weight:500">승인 없이 바로 확정</small></h2>
       <div class="chips">${Object.keys(LTYPES).map(t => `<button class="chip ${t===LF.type?'on':''}" onclick="setLF('type', ${esc(JSON.stringify(t))})">${t}</button>`).join('')}</div>
       <label class="l">${isHalf(LF.type) ? '날짜' : '기간 (하루면 같은 날짜)'}</label>
@@ -409,11 +428,6 @@ function renderLeave(){
     </div>`;
   }
 
-  h += `<div class="card"><h2><span>팀 휴가 일정</span><small style="font-size:12px;color:var(--sub);font-weight:500">앞으로 60일</small></h2>
-    ${Lv.team.length ? Lv.team.map(x => `<div class="lrow ${x.date === S.today ? '' : ''}"><div class="ld">${x.date === S.today ? '오늘' : md2(x.date)}</div>
-      <div class="lt">${esc(x.name)}${x.me ? ' <small>나</small>' : ''}</div><div style="font-size:13px;color:var(--sub)">${esc(x.type)}${x.type === '공가' && x.hours && x.hours < 8 ? ' ' + x.hours + 'h' : ''}</div></div>`).join('')
-      : '<div class="empty">예정된 휴가가 없습니다.</div>'}
-  </div>`;
 
   if (Lv.all) {
     h += `<div class="card"><h2><span>직원별 연차 · ${Lv.year}년</span></h2>
@@ -425,6 +439,58 @@ function renderLeave(){
     </div>`;
   }
   return h;
+}
+// 팀 휴가 달력 (노션 달력처럼 한 달 전체). 날짜를 누르면 아래에 그날 휴가자
+const CAL = { ym:'', sel:'' };
+const LSHORT = { '연차':'연차', '오전 반차':'오전', '오후 반차':'오후', '공가':'공가' };
+const lcls = t => t === '연차' ? 'c-full' : isHalf(t) ? 'c-half' : 'c-off';
+function calMove(n){
+  const [y, m] = CAL.ym.split('-').map(Number), d = new Date(Date.UTC(y, m - 1 + n, 1));
+  CAL.ym = d.toISOString().slice(0, 7); CAL.sel = ''; render();
+}
+function calPick(d){ CAL.sel = CAL.sel === d ? '' : d; render(); }
+function calUse(d){ LF.from = d; LF.to = d; CAL.sel = ''; render();
+  const f = document.querySelector('#lform'); if (f) f.scrollIntoView({ behavior:'smooth', block:'start' }); }
+function renderCal(Lv){
+  if (!CAL.ym) CAL.ym = S.today.slice(0, 7);
+  const [y, m] = CAL.ym.split('-').map(Number);
+  const first = CAL.ym + '-01', start = addDays(first, -dow(first));
+  const names = Lv.holidayNames || {};
+  const by = {};
+  Lv.team.forEach(x => { (by[x.date] = by[x.date] || []).push(x); });
+  const minYm = (Number(Lv.year) - 1) + '-12', maxYm = (Number(Lv.year) + 1) + '-12';
+  let cells = '', d = start;
+  for (let i = 0; i < 42; i++, d = addDays(d, 1)) {
+    if (i === 35 && d.slice(0, 7) !== CAL.ym) break;   // 5주로 끝나는 달
+    const inM = d.slice(0, 7) === CAL.ym, w = dow(d), hol = names[d], list = by[d] || [];
+    cells += `<div class="cd ${inM ? '' : 'out'} ${w === 0 || hol ? 'sun' : w === 6 ? 'sat' : ''} ${d === S.today ? 'today' : ''} ${d === CAL.sel ? 'sel' : ''}" onclick="calPick('${d}')">
+      <div class="cn">${Number(d.slice(8))}</div>
+      ${hol ? `<div class="ch">${esc(hol)}</div>` : ''}
+      ${list.slice(0, 3).map(x => `<div class="cl ${lcls(x.type)}">${esc(x.name)}</div>`).join('')}
+      ${list.length > 3 ? `<div class="cm">+${list.length - 3}</div>` : ''}</div>`;
+  }
+  const mc = Lv.team.filter(x => x.date.slice(0, 7) === CAL.ym);
+  const tot = mc.reduce((s, x) => s + (LTYPES[x.type] || 0), 0);
+  let det = '';
+  if (CAL.sel) {
+    const list = by[CAL.sel] || [];
+    det = `<div class="cdet"><div class="lsub">${md2(CAL.sel)}${names[CAL.sel] ? ' · ' + esc(names[CAL.sel]) : ''}</div>
+      ${list.length ? list.map(x => `<div class="lrow"><div class="lt"><b>${esc(x.name)}</b>${x.me ? ' <small>나</small>' : ''}</div>
+        <div style="font-size:13px;color:var(--sub)">${esc(x.type)}${x.type === '공가' && x.hours && x.hours < 8 ? ' ' + x.hours + 'h' : ''}</div></div>`).join('')
+        : '<div class="empty">휴가자 없음</div>'}
+      ${S.me.records !== false && CAL.sel >= Lv.editFrom && !names[CAL.sel] && dow(CAL.sel) % 6 ? `<button class="btn sec" onclick="calUse('${CAL.sel}')">이 날로 연차 등록</button>` : ''}</div>`;
+  }
+  return `<div class="card">
+    <div class="weeknav" style="margin:-4px 0 6px">
+      <button onclick="calMove(-1)" ${CAL.ym <= minYm ? 'disabled style="opacity:.3"' : ''}>‹</button>
+      <span><b style="color:var(--ink);font-size:15px">${y}년 ${m}월</b> 팀 휴가${mc.length ? ` · ${mc.length}건` : ''}</span>
+      <button onclick="calMove(1)" ${CAL.ym >= maxYm ? 'disabled style="opacity:.3"' : ''}>›</button>
+    </div>
+    <div class="cal">${'일월화수목금토'.split('').map((x, i) => `<div class="cw ${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}">${x}</div>`).join('')}${cells}</div>
+    <div class="legend"><i class="c-full"></i>연차 <i class="c-half"></i>반차 <i class="c-off"></i>공가
+      ${CAL.ym !== S.today.slice(0, 7) ? `<button class="rf" style="margin-left:auto" onclick="CAL.ym=S.today.slice(0,7); CAL.sel=''; render()">이번 달</button>` : ''}</div>
+    ${det}
+  </div>`;
 }
 function updLeave(){
   const b = $('#lsave'); if (!b) return;
