@@ -132,7 +132,7 @@
 <div class="wrap">
   <header><div class="brand"><span class="logo" role="button" aria-label="TAAL" onclick="toggleSw()"></span><span class="sw" id="sw"></span></div><div class="me" id="me"></div></header>
   <div id="app"><div class="loading">불러오는 중…</div></div>
-<div class="ver">v1204.1526</div>
+<div class="ver">v1204.1528</div>
 </div>
 <div class="toast" id="toast"></div>
 
@@ -336,7 +336,7 @@ function render(){
       <button onclick="shiftWeek(7)" ${addDays(weekStart,7)>S.today?'disabled style="opacity:.3"':''}>다음주 ›</button>
     </div>
     <div class="week">${days.map(d=>{
-      const h=dayHours(d), off=isOff(d), miss=!off && h===0 && d<=S.today;
+      const h=dayHours(d), off=isOff(d), miss=!off && h===0 && d<=S.today && (!S.since || d>=S.since);
       return `<div class="day ${off&&!h?'off':''} ${miss?'miss':''} ${d===sel?'sel':''}" onclick="pick('${d}')">
         <div class="w">${W[dow(d)]}</div><div class="n">${Number(d.slice(8))}</div>
         <div class="h">${h?h+'h':(miss?'미입력':'')}</div></div>`;}).join('')}
