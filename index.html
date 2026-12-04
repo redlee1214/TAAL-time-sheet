@@ -183,8 +183,11 @@ function projectGroups(){
   // 유형별로 묶기 (업무구분 시트의 유형 순서 = S.tasks 키 순서)
   const types = Object.keys(S.tasks).filter(t => t!=='사내업무' && t!=='휴무');
   rest.forEach(p => { if (types.indexOf(p.type) < 0) types.push(p.type); });
-  return [['최근', rec], ['프로젝트 등록 전', S.projects.filter(p => isReview(p.no))]]
-    .concat(types.map(t => [t, rest.filter(p => p.type === t)]))
+  // 수주 전 검토는 메인 프로젝트(현상~감리) 다음에
+  const groups = types.map(t => [t, rest.filter(p => p.type === t)]);
+  const at = types.indexOf('감리') + 1 || groups.length;
+  groups.splice(at, 0, ['수주 전 검토', S.projects.filter(p => isReview(p.no))]);
+  return [['최근', rec]].concat(groups)
     .concat([['사내 · 휴무', S.projects.filter(p => p.type==='사내업무' || p.type==='휴무')]]);
 }
 
@@ -334,7 +337,7 @@ function render(){
       ${isReview(F.projNo)
         ? `<label class="l">메모 (필수) · 어떤 건인지</label>
            <input type="text" id="memo" value="${esc(F.memo)}" oninput="F.memo=this.value; updSave()" placeholder="예: 성수동 근생 매입 검토">
-           <div class="stat">프로젝트로 등록되면 그때부터는 그 프로젝트에 기록해 주세요.</div>`
+           <div class="stat">정식 프로젝트로 등록되면 그때부터는 그 프로젝트에 기록해 주세요.</div>`
         : `<label class="l">메모 (선택)</label>
            <input type="text" id="memo" value="${esc(F.memo)}" oninput="F.memo=this.value; updSave()" placeholder="예: 3차 패널 수정">`}
       <button class="btn pri" id="save" onclick="save()" ${canSave()?'':'disabled'}>${F.editId ? '수정 저장' : '저장'}</button>
