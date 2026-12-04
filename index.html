@@ -171,7 +171,7 @@
 <div class="wrap">
   <header><div class="brand"><span class="logo" role="button" aria-label="TAAL" onclick="toggleSw()"></span><span class="sw" id="sw"></span></div><div class="me" id="me"></div></header>
   <div id="app"><div class="loading">불러오는 중…</div></div>
-<div class="ver">v1204.1843</div>
+<div class="ver">v1204.1924</div>
 </div>
 <div class="toast" id="toast"></div>
 
@@ -225,6 +225,8 @@ async function call(fn, token, arg, arg2){
   else if (fn === 'api_admin') { body.action = 'admin'; if (arg !== undefined && arg !== null) body.offset = arg; }
   else if (fn === 'api_leaveAdd') { body.action = 'leaveAdd'; body.item = arg; }
   else if (fn === 'api_leaveDelete') { body.action = 'leaveDelete'; body.id = arg; }
+  else if (fn === 'api_pushRegister') { body.action = 'pushRegister'; body.item = arg; }
+  else if (fn === 'api_pushTest') { body.action = 'pushTest'; }
   let j;
   try {
     // text/plain 본문 → 사전요청 없이 Apps Script로 전달
@@ -604,7 +606,57 @@ function render(){
       <button class="btn pri" id="save" onclick="save()" ${canSave()?'':'disabled'}>${F.editId ? '수정 저장' : '저장'}</button>
       ${F.editId ? '<button class="btn sec" onclick="cancelEdit()">취소</button>' : ''}
     </div>` : `<div class="hint">${S.editDays}일보다 이전 기록은 관리자에게 수정을 요청해 주세요.</div>`}
+    ${pushCard()}
     ${STANDALONE ? '' : '<div class="hint">홈 화면에 추가해 두면 앱처럼 쓸 수 있어요.<br>아이폰: 사파리 공유(□↑) → 홈 화면에 추가<br>갤럭시: 크롬 ⋮ → 홈 화면에 추가</div>'}`;
+}
+
+// ── 퇴근 알림 (앱 푸시) ── 홈 화면 앱(PWA)에서만. 평일 퇴근 무렵 그날 기록이 비어 있을 때만 옴
+const PUSH_CFG = {"config": {"apiKey": "AIzaSyBYzd-EHqqKxGevxzAfN8t4rlY8lFXrx3k", "authDomain": "taal-taalryeok.firebaseapp.com", "projectId": "taal-taalryeok", "storageBucket": "taal-taalryeok.firebasestorage.app", "messagingSenderId": "119123213009", "appId": "1:119123213009:web:ac10ce04c9ed2b4e6123f0"}, "vapidKey": "BAHIcbyDND45UfdhhjVsCZw48P6vWkXJqM45pJUxOrnhBqhkK5rXalJGP3ulkJjWvzJKJW7yOVQQIzZ1UVerYDo"};   // build_pwa.py 가 Firebase 웹 설정으로 바꿔 넣음 (Apps Script 화면에서는 꺼짐)
+const PUSH_OK = () => { try { return localStorage.getItem('taal_push') || ''; } catch (e) { return ''; } };
+function pushCard(){
+  if (!PUSH_CFG) return '';
+  const at = esc(S.pushAt || '18:30');
+  const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  if (!supported) return `<div class="hint">퇴근 알림은 <b>홈 화면에 추가한 앱</b>에서 켤 수 있어요.</div>`;
+  if (Notification.permission === 'granted' && PUSH_OK())
+    return `<div class="hint">퇴근 알림 켜짐 · 평일 ${at}, 기록이 비어 있을 때만 · <a href="#" onclick="pushTest(); return false" style="color:var(--or)">테스트</a></div>`;
+  if (Notification.permission === 'denied')
+    return `<div class="hint">알림이 꺼져 있어요. 폰 설정 → 알림 → 탈력근무에서 허용해 주세요.</div>`;
+  return `<div class="card"><h2><span>퇴근 알림 받기</span></h2>
+    <div class="stat">평일 ${at}에 그날 기록이 비어 있을 때만 알려 드려요. 연차·반차 날은 오지 않아요.</div>
+    <button class="btn pri" id="pushbtn" onclick="pushOn()">알림 켜기</button></div>`;
+}
+function loadJs(src){ return new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); }); }
+async function fcmToken(){
+  if (!window.firebase || !firebase.messaging) {
+    await loadJs('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js');
+    await loadJs('https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js');
+  }
+  if (!firebase.apps.length) firebase.initializeApp(PUSH_CFG.config);
+  const reg = await navigator.serviceWorker.ready;
+  return firebase.messaging().getToken({ vapidKey: PUSH_CFG.vapidKey, serviceWorkerRegistration: reg });
+}
+async function pushSync(){   // 토큰이 바뀌었으면 서버에 다시 등록
+  const t = await fcmToken();
+  if (!t) throw new Error('알림 등록에 실패했어요');
+  const old = PUSH_OK();
+  if (t !== old) {
+    await call('api_pushRegister', TOKEN, { token: t, old: old.length > 20 ? old : '', device: navigator.userAgent.slice(0, 120) });
+    try { localStorage.setItem('taal_push', t); } catch (e) {}
+  }
+}
+async function pushOn(){
+  const b = $('#pushbtn'); if (b) { b.disabled = true; b.textContent = '켜는 중…'; }
+  try {
+    const p = await Notification.requestPermission();
+    if (p !== 'granted') { toast('알림이 허용되지 않았어요'); render(); return; }
+    await pushSync();
+    toast('퇴근 알림을 켰어요'); render();
+  } catch (e) { fail(e); }
+}
+async function pushTest(){
+  try { await pushSync(); await call('api_pushTest', TOKEN); toast('테스트 알림을 보냈어요'); }
+  catch (e) { fail(e); }
 }
 
 function pick(d){ if (F.editId) resetForm(); sel=d; render(); }
@@ -754,6 +806,8 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
     start(); showMe(); render();
   }
   await refresh();
+  // 알림을 켠 기기는 열 때마다 조용히 토큰 확인 (토큰이 바뀌면 다시 등록)
+  if (PUSH_CFG && PUSH_OK() && 'Notification' in window && Notification.permission === 'granted') pushSync().catch(() => {});
   // 홈 화면 앱은 닫지 않고 다시 열면 예전 화면 그대로라, 다시 보일 때 2분 넘었으면 새로 불러옴
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && Date.now() - lastSync > 120000) refresh();
