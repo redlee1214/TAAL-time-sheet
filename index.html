@@ -171,7 +171,7 @@
 <div class="wrap">
   <header><div class="brand"><span class="logo" role="button" aria-label="TAAL" onclick="toggleSw()"></span><span class="sw" id="sw"></span></div><div class="me" id="me"></div></header>
   <div id="app"><div class="loading">불러오는 중…</div></div>
-<div class="ver">v1204.1750</div>
+<div class="ver">v1204.1830</div>
 </div>
 <div class="toast" id="toast"></div>
 
@@ -322,7 +322,8 @@ function renderAdmin(){
   return tabs() + `
     <div class="kpis">
       <div class="kpi"><div class="v">${fmtH(A.monthTotal)}</div><div class="l">${Number(A.ym.slice(5))}월 전체 시간</div></div>
-      <div class="kpi"><div class="v">${A.projects.length}</div><div class="l">진행 중 프로젝트</div></div>
+      ${A.hasRate ? `<div class="kpi"><div class="v">${fmtW(A.monthCost)}</div><div class="l">${Number(A.ym.slice(5))}월 인건비</div></div>`
+        : `<div class="kpi"><div class="v">${A.projects.length}</div><div class="l">진행 중 프로젝트</div></div>`}
       <div class="kpi ${A.missing?'warn':''}"><div class="v">${A.missing}</div><div class="l">${weekName(A.offset)} 미입력</div></div>
     </div>
 
@@ -344,13 +345,16 @@ function renderAdmin(){
     <div class="card">
       <h2><span>진행 중 프로젝트</span><button class="rf" onclick="loadAdmin()">새로고침</button></h2>
       ${A.projects.map(p => {
-        const pct = p.budget ? p.total / p.budget : null;
+        // 계약금액과 단가가 있으면 인건비 ÷ 계약금액, 아니면 예상 투입시간 대비 시간
+        const byCost = A.hasRate && p.contract > 0;
+        const pct = byCost ? p.cost / p.contract : p.budget ? p.total / p.budget : null;
         return `<div class="prow">
           <div class="pt"><span class="badge">${esc(p.type)}</span>${esc(p.name)}</div>
           <div class="pm"><b>${fmtH(p.total)}</b> 누적 · 이번 달 ${fmtH(p.month)} · ${p.people}명
             · <span class="${old(p.last)?'stale':''}">마지막 ${md(p.last)}</span></div>
-          ${pct !== null ? `<div class="bar"><div style="width:${Math.min(100, pct*100)}%" class="${pct>=0.8?'hi':''}"></div></div>
-            <div class="pm">예상 ${fmtH(p.budget)} 대비 <b class="${pct>=0.8?'stale':''}">${Math.round(pct*100)}%</b>${p.contract?` · 시간당 ${Math.round(p.contract/Math.max(p.total,1)).toLocaleString('ko-KR')}원`:''}</div>` : ''}
+          ${A.hasRate && p.cost ? `<div class="pm">인건비 <b>${fmtW(p.cost)}</b>${p.monthCost ? ` · 이번 달 ${fmtW(p.monthCost)}` : ''}</div>` : ''}
+          ${pct !== null ? `<div class="bar"><div style="width:${Math.min(100, pct*100)}%" class="${pct>=(byCost?0.5:0.8)?'hi':''}"></div></div>
+            <div class="pm">${byCost ? `계약금액 ${fmtW(p.contract)} 대비 인건비` : `예상 ${fmtH(p.budget)} 대비`} <b class="${pct>=(byCost?0.5:0.8)?'stale':''}">${Math.round(pct*100)}%</b></div>` : ''}
         </div>`; }).join('') || '<div class="empty">진행 중인 프로젝트가 없습니다.</div>'}
       <div class="hint" style="text-align:left">주황색 날짜 = 2주 넘게 기록 없음 (완료 처리 확인)</div>
     </div>`;
@@ -629,6 +633,7 @@ function setH(h){ F.hours=Math.min(24,Math.max(0.5,Math.round(h*2)/2)); render()
 
 // 프로젝트 누적 시간 (사내·휴무는 내 기록만)
 const fmtH = h => (Math.round(h * 10) / 10).toLocaleString('ko-KR') + 'h';
+const fmtW = w => w >= 1e8 ? (Math.round(w / 1e7) / 10).toLocaleString('ko-KR') + '억' : Math.round(w / 1e4).toLocaleString('ko-KR') + '만';   // 원 → 만·억
 function statLine(p){
   const s = (S.stats || {})[p.no] || { total:0, mine:0, month:0, people:0 };
   if (p.type === '사내업무' || p.type === '휴무' || isReview(p.no))
