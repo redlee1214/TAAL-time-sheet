@@ -171,7 +171,7 @@
 <div class="wrap">
   <header><div class="brand"><span class="logo" role="button" aria-label="TAAL" onclick="toggleSw()"></span><span class="sw" id="sw"></span></div><div class="me" id="me"></div></header>
   <div id="app"><div class="loading">불러오는 중…</div></div>
-<div class="ver">v1204.1830</div>
+<div class="ver">v1204.1843</div>
 </div>
 <div class="toast" id="toast"></div>
 
@@ -345,18 +345,21 @@ function renderAdmin(){
     <div class="card">
       <h2><span>진행 중 프로젝트</span><button class="rf" onclick="loadAdmin()">새로고침</button></h2>
       ${A.projects.map(p => {
-        // 계약금액과 단가가 있으면 인건비 ÷ 계약금액, 아니면 예상 투입시간 대비 시간
+        // 계약금액과 단가가 있으면 원가율(인건비 × 제경비 배수 ÷ 계약금액), 아니면 예상 투입시간 대비 시간
+        const M = A.mult || { over: 2.2, target: 3 }, lim = M.over / M.target;
         const byCost = A.hasRate && p.contract > 0;
-        const pct = byCost ? p.cost / p.contract : p.budget ? p.total / p.budget : null;
+        const pct = byCost ? p.cost * M.over / p.contract : p.budget ? p.total / p.budget : null;
+        const st = !byCost ? (pct >= 0.8 ? 'stale' : '') : pct >= 1 ? 'stale' : pct >= lim ? 'stale' : '';
+        const word = byCost ? (pct >= 1 ? ' 적자' : pct >= lim ? ' 이윤 부족' : ' 양호') : '';
         return `<div class="prow">
           <div class="pt"><span class="badge">${esc(p.type)}</span>${esc(p.name)}</div>
           <div class="pm"><b>${fmtH(p.total)}</b> 누적 · 이번 달 ${fmtH(p.month)} · ${p.people}명
             · <span class="${old(p.last)?'stale':''}">마지막 ${md(p.last)}</span></div>
-          ${A.hasRate && p.cost ? `<div class="pm">인건비 <b>${fmtW(p.cost)}</b>${p.monthCost ? ` · 이번 달 ${fmtW(p.monthCost)}` : ''}</div>` : ''}
-          ${pct !== null ? `<div class="bar"><div style="width:${Math.min(100, pct*100)}%" class="${pct>=(byCost?0.5:0.8)?'hi':''}"></div></div>
-            <div class="pm">${byCost ? `계약금액 ${fmtW(p.contract)} 대비 인건비` : `예상 ${fmtH(p.budget)} 대비`} <b class="${pct>=(byCost?0.5:0.8)?'stale':''}">${Math.round(pct*100)}%</b></div>` : ''}
+          ${A.hasRate && p.cost ? `<div class="pm">인건비 <b>${fmtW(p.cost)}</b> · 원가 ${fmtW(p.cost * M.over)}${p.monthCost ? ` · 이번 달 인건비 ${fmtW(p.monthCost)}` : ''}</div>` : ''}
+          ${pct !== null ? `<div class="bar"><div style="width:${Math.min(100, pct*100)}%" class="${st?'hi':''}"></div></div>
+            <div class="pm">${byCost ? `계약금액 ${fmtW(p.contract)} 대비 원가` : `예상 ${fmtH(p.budget)} 대비`} <b class="${st}">${Math.round(pct*100)}%${word}</b></div>` : ''}
         </div>`; }).join('') || '<div class="empty">진행 중인 프로젝트가 없습니다.</div>'}
-      <div class="hint" style="text-align:left">주황색 날짜 = 2주 넘게 기록 없음 (완료 처리 확인)</div>
+      <div class="hint" style="text-align:left">주황색 날짜 = 2주 넘게 기록 없음 (완료 처리 확인)${A.hasRate ? `<br>원가 = 인건비 × ${A.mult ? A.mult.over : 2.2}배 (사무실·관리비 등 포함). ${Math.round((A.mult ? A.mult.over / A.mult.target : 2.2/3) * 100)}%↑ 이윤 부족 · 100%↑ 적자` : ''}</div>
     </div>`;
 }
 
