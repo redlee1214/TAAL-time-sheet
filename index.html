@@ -132,7 +132,7 @@
 <div class="wrap">
   <header><div class="brand"><span class="logo" role="button" aria-label="TAAL" onclick="toggleSw()"></span><span class="sw" id="sw"></span></div><div class="me" id="me"></div></header>
   <div id="app"><div class="loading">불러오는 중…</div></div>
-<div class="ver">v1204.1518</div>
+<div class="ver">v1204.1526</div>
 </div>
 <div class="toast" id="toast"></div>
 
@@ -290,7 +290,7 @@ function renderAdmin(){
         <button onclick="loadAdmin(${A.offset + 1})" ${A.offset >= 0 ? 'disabled style="opacity:.3"' : ''}>다음 주 ›</button>
       </div>
       <h2><span>입력 현황</span><span class="dl">${dayLbl}</span></h2>
-      ${A.staff.map(s => `<div class="srow"><div class="nm">${esc(s.name)}<small>${esc(s.employ||'')}</small></div>
+      ${A.staff.map(s => `<div class="srow"><div class="nm">${esc(s.name)}<small>${esc(s.position||'')}</small></div>
         <div class="dots">${s.days.map((h,i) => { const w = A.weekDays[i];
           const cls = 'd-' + (h ? 'full' : (w.off ? 'off' : (w.future || w.date === A.today ? 'todo' : 'miss')));
           return `<i class="${cls}" title="${w.date} ${h}h"></i>`; }).join('')}</div>
