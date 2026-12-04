@@ -153,7 +153,7 @@
 <div class="wrap">
   <header><div class="brand"><span class="logo" role="button" aria-label="TAAL" onclick="toggleSw()"></span><span class="sw" id="sw"></span></div><div class="me" id="me"></div></header>
   <div id="app"><div class="loading">불러오는 중…</div></div>
-<div class="ver">v1204.1610</div>
+<div class="ver">v1204.1701</div>
 </div>
 <div class="toast" id="toast"></div>
 
@@ -341,7 +341,7 @@ function renderAdmin(){
 // ── 연차 ── (1월 1일 기준, 이월 없음, 승인 없이 등록 즉시 확정)
 const LEAVE_TASKS = ['연차', '반차'];
 const LTYPES = { '연차': 1, '오전 반차': 0.5, '오후 반차': 0.5, '공가': 0 };
-const LF = { type:'연차', from:'', to:'', memo:'', busy:false };
+const LF = { type:'연차', from:'', to:'', memo:'', hours:8, busy:false };   // hours: 공가만 고름 (예: 건강검진 4h)
 const isHalf = t => /반차/.test(t);
 const fmtD = d => (Math.round(d * 10) / 10) + '일';
 const md2 = d => `${Number(d.slice(5,7))}/${Number(d.slice(8))}(${W[dow(d)]})`;
@@ -386,16 +386,18 @@ function renderLeave(){
            <input type="date" value="${LF.to}" min="${LF.from}" onchange="setLF('to', this.value)"></div>`}
       <div class="stat">${!LF.from ? '날짜를 골라 주세요' : LF.from < Lv.editFrom ? `${Lv.editFrom} 이전 날짜는 관리자에게 요청해 주세요`
         : !days.length ? '고른 날짜가 주말·공휴일입니다'
-        : `${days.length > 1 ? `근무일 <b>${days.length}</b>일 (주말·공휴일 제외) · ` : `${md2(days[0])} · `}${per ? `<b>${fmtD(need)}</b> 차감` : '차감 없음'}`}</div>
+        : `${days.length > 1 ? `근무일 <b>${days.length}</b>일 (주말·공휴일 제외) · ` : `${md2(days[0])} · `}${per ? `<b>${fmtD(need)}</b> 차감` : `연차 차감 없음 · 하루 <b>${LF.hours}h</b>`}`}</div>
+      ${memoReq ? `<label class="l">시간 (하루)</label>
+        <div class="chips">${[2,4,6,8].map(x => `<button class="chip ${LF.hours===x?'on':''}" onclick="setLF('hours', ${x})">${x}시간</button>`).join('')}</div>` : ''}
       <label class="l">메모 ${memoReq ? '(필수) · 사유' : '(선택)'}</label>
       <input type="text" value="${esc(LF.memo)}" oninput="LF.memo=this.value; updLeave()" placeholder="${memoReq ? '예: 예비군, 건강검진, 프로젝트 휴가' : '예: 가족 행사'}">
       <button class="btn pri" id="lsave" onclick="addLeave()" ${ok ? '' : 'disabled'}>${LF.busy ? '등록 중…' : '등록'}</button>
-      <div class="hint" style="margin-top:10px">등록하면 타임시트에도 휴무(${isHalf(LF.type) ? '4h' : '8h'})가 자동으로 들어갑니다.<br>남은 연차는 다음 해로 넘어가지 않습니다 (1월 1일 기준).</div>
+      <div class="hint" style="margin-top:10px">등록하면 타임시트에도 휴무(${isHalf(LF.type) ? 4 : memoReq ? LF.hours : 8}h)가 자동으로 들어갑니다.<br>남은 연차는 다음 해로 넘어가지 않습니다 (1월 1일 기준).</div>
     </div>`;
 
     const fut = Lv.mine.filter(x => x.date > S.today), past = Lv.mine.filter(x => x.date <= S.today).reverse();
     const row = x => `<div class="lrow ${x.date <= S.today ? 'past' : ''}"><div class="ld">${md2(x.date)}</div>
-      <div class="lt">${esc(x.type)}${x.memo ? `<small>${esc(x.memo)}</small>` : ''}</div><div class="ln">${x.days ? fmtD(x.days) : '-'}</div>
+      <div class="lt">${esc(x.type)}${x.memo ? `<small>${esc(x.memo)}</small>` : ''}</div><div class="ln">${x.days ? fmtD(x.days) : (x.hours || 8) + 'h'}</div>
       ${x.date >= Lv.editFrom ? `<button class="x" onclick="delLeave('${x.id}')" aria-label="삭제">×</button>` : '<span style="width:28px"></span>'}</div>`;
     h += `<div class="card"><h2><span>내 연차 · ${Lv.year}년</span></h2>
       ${Lv.mine.length ? (fut.length ? '<div class="lsub">예정</div>' + fut.map(row).join('') : '')
@@ -406,17 +408,17 @@ function renderLeave(){
 
   h += `<div class="card"><h2><span>팀 휴가 일정</span><small style="font-size:12px;color:var(--sub);font-weight:500">앞으로 60일</small></h2>
     ${Lv.team.length ? Lv.team.map(x => `<div class="lrow ${x.date === S.today ? '' : ''}"><div class="ld">${x.date === S.today ? '오늘' : md2(x.date)}</div>
-      <div class="lt">${esc(x.name)}${x.me ? ' <small>나</small>' : ''}</div><div style="font-size:13px;color:var(--sub)">${esc(x.type)}</div></div>`).join('')
+      <div class="lt">${esc(x.name)}${x.me ? ' <small>나</small>' : ''}</div><div style="font-size:13px;color:var(--sub)">${esc(x.type)}${x.type === '공가' && x.hours && x.hours < 8 ? ' ' + x.hours + 'h' : ''}</div></div>`).join('')
       : '<div class="empty">예정된 휴가가 없습니다.</div>'}
   </div>`;
 
   if (Lv.all) {
     h += `<div class="card"><h2><span>직원별 연차 · ${Lv.year}년</span></h2>
       <div class="grid5 hd"><span>이름</span><span>부여</span><span>사용</span><span>예정</span><span>남음</span></div>
-      ${Lv.all.map(s => `<div class="grid5"><span>${esc(s.name)}<small>${esc(s.position || '')}</small></span>
+      ${Lv.all.map(s => `<div class="grid5"><span>${esc(s.name)}<small>${esc(s.position || '')}${s.hire ? ' · ' + esc(s.hire) + '입사' : ''}</small></span>
         <span>${s.grant === null ? '-' : s.grant}</span><span>${s.used}</span><span>${s.plan || '-'}</span>
         <span style="font-weight:700;${s.remain !== null && s.remain <= 0 ? 'color:var(--or)' : ''}">${s.remain === null ? '-' : s.remain}</span></div>`).join('')}
-      <div class="hint" style="text-align:left">부여 일수는 구글 시트 직원 탭 M열 '연차(일)'에서 고칩니다. '-' = 아직 입력 안 됨</div>
+      <div class="hint" style="text-align:left">정규직은 직원 탭 N열 입사연도로 자동 계산 (입사 다음 해 15일, 2년마다 +1, 최대 25일).<br>그 밖은 M열 '연차(일)'에 직접 입력. '-' = 아직 입력 안 됨</div>
     </div>`;
   }
   return h;
@@ -438,7 +440,7 @@ async function addLeave(){
       && !confirm(`남은 연차(${fmtD(Lv.grant - Lv.used - Lv.plan)})보다 많습니다. 그래도 등록할까요?`)) return;
   LF.busy = true; render();
   try {
-    const r = await call('api_leaveAdd', TOKEN, { type:LF.type, from:LF.from, to:isHalf(LF.type) ? LF.from : LF.to, memo:LF.memo });
+    const r = await call('api_leaveAdd', TOKEN, { type:LF.type, from:LF.from, to:isHalf(LF.type) ? LF.from : LF.to, memo:LF.memo, hours:LF.hours });
     LF.busy = false; LF.memo = '';
     applyLeave(r);
     toast(`${r.added}일 등록했습니다`);
