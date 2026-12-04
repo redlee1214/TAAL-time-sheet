@@ -171,7 +171,7 @@
 <div class="wrap">
   <header><div class="brand"><span class="logo" role="button" aria-label="TAAL" onclick="toggleSw()"></span><span class="sw" id="sw"></span></div><div class="me" id="me"></div></header>
   <div id="app"><div class="loading">불러오는 중…</div></div>
-<div class="ver">v1204.1726</div>
+<div class="ver">v1204.1727</div>
 </div>
 <div class="toast" id="toast"></div>
 
@@ -465,7 +465,7 @@ function renderCal(Lv){
     const inM = d.slice(0, 7) === CAL.ym, w = dow(d), hol = names[d], list = by[d] || [];
     cells += `<div class="cd ${inM ? '' : 'out'} ${w === 0 || hol ? 'sun' : w === 6 ? 'sat' : ''} ${d === S.today ? 'today' : ''} ${d === CAL.sel ? 'sel' : ''}" onclick="calPick('${d}')">
       <div class="cn">${Number(d.slice(8))}</div>
-      ${hol ? `<div class="ch">${esc(hol)}</div>` : ''}
+      ${hol ? `<div class="ch">${esc(String(hol).replace(/^쉬는 날\s*/, '대체 '))}</div>` : ''}
       ${list.slice(0, 3).map(x => `<div class="cl ${lcls(x.type)}">${esc(x.name)}</div>`).join('')}
       ${list.length > 3 ? `<div class="cm">+${list.length - 3}</div>` : ''}</div>`;
   }
