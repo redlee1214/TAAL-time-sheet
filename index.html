@@ -153,7 +153,7 @@
 <div class="wrap">
   <header><div class="brand"><span class="logo" role="button" aria-label="TAAL" onclick="toggleSw()"></span><span class="sw" id="sw"></span></div><div class="me" id="me"></div></header>
   <div id="app"><div class="loading">불러오는 중…</div></div>
-<div class="ver">v1204.1711</div>
+<div class="ver">v1204.1720</div>
 </div>
 <div class="toast" id="toast"></div>
 
@@ -364,7 +364,9 @@ function renderLeave(){
   if (!LF.from) { LF.from = S.today; LF.to = S.today; }
   const mine = S.me.records !== false;
   let h = tabs();
-  if (mine) {
+  if (mine && Lv.counted === false) {   // 계약직·인턴: 연차 개수는 세지 않고 사용 기록만
+    h += `<div class="stat" style="margin:0 0 12px">${Lv.year}년 사용 <b>${fmtD(Lv.used)}</b>${Lv.plan ? ` · 예정 <b>${fmtD(Lv.plan)}</b>` : ''}</div>`;
+  } else if (mine) {
     const g = Lv.grant, remain = g === null || g === undefined ? null : g - Lv.used - Lv.plan;
     h += `<div class="kpis">
       <div class="kpi"><div class="v">${g === null || g === undefined ? '-' : fmtD(g)}</div><div class="l">${Lv.year}년 연차</div></div>
@@ -372,7 +374,8 @@ function renderLeave(){
       <div class="kpi ${remain !== null && remain <= 0 ? 'warn' : ''}"><div class="v">${remain === null ? '-' : fmtD(remain)}</div><div class="l">남은 연차</div></div>
     </div>
     ${g === null || g === undefined ? '<div class="hint" style="margin:-4px 0 12px">올해 연차 일수가 아직 입력되지 않았습니다. 관리자에게 알려 주세요.</div>' : ''}`;
-
+  }
+  if (mine) {
     const days = leaveDays(), per = LTYPES[LF.type], need = days.length * per;
     const memoReq = LF.type === '공가';
     const ok = days.length && (!memoReq || LF.memo.trim()) && !LF.busy && LF.from >= Lv.editFrom;
@@ -392,7 +395,7 @@ function renderLeave(){
       <label class="l">메모 ${memoReq ? '(필수) · 사유' : '(선택)'}</label>
       <input type="text" value="${esc(LF.memo)}" oninput="LF.memo=this.value; updLeave()" placeholder="${memoReq ? '예: 예비군, 건강검진, 프로젝트 휴가' : '예: 가족 행사'}">
       <button class="btn pri" id="lsave" onclick="addLeave()" ${ok ? '' : 'disabled'}>${LF.busy ? '등록 중…' : '등록'}</button>
-      <div class="hint" style="margin-top:10px">등록하면 타임시트에도 휴무(${isHalf(LF.type) ? 4 : memoReq ? LF.hours : 8}h)가 자동으로 들어갑니다.<br>남은 연차는 다음 해로 넘어가지 않습니다 (1월 1일 기준).</div>
+      <div class="hint" style="margin-top:10px">등록하면 타임시트에도 휴무(${isHalf(LF.type) ? 4 : memoReq ? LF.hours : 8}h)가 자동으로 들어갑니다.${Lv.counted === false ? '' : '<br>남은 연차는 다음 해로 넘어가지 않습니다 (1월 1일 기준).'}</div>
     </div>`;
 
     const fut = Lv.mine.filter(x => x.date > S.today), past = Lv.mine.filter(x => x.date <= S.today).reverse();
@@ -418,7 +421,7 @@ function renderLeave(){
       ${Lv.all.map(s => `<div class="grid5"><span>${esc(s.name)}<small>${esc(s.position || '')}${s.hire ? ' · ' + esc(String(s.hire).slice(0, 7).replace('-', '.')) + ' 입사' : ''}</small></span>
         <span>${s.grant === null ? '-' : s.grant}</span><span>${s.used}</span><span>${s.plan || '-'}</span>
         <span style="font-weight:700;${s.remain !== null && s.remain <= 0 ? 'color:var(--or)' : ''}">${s.remain === null ? '-' : s.remain}</span></div>`).join('')}
-      <div class="hint" style="text-align:left">정규직은 직원 탭 N열 입사일로 자동 계산: 입사한 해 한 달에 1일, 다음 해 15일, 4년째부터 2년마다 +1 (최대 25일).<br>M열 '연차(일)'에 값을 넣으면 그 값이 우선. '-' = 아직 입력 안 됨</div>
+      <div class="hint" style="text-align:left">정규직만 표시. 직원 탭 N열 입사일로 자동 계산: 입사한 해 한 달에 1일, 다음 해 15일, 4년째부터 2년마다 +1 (최대 25일).<br>M열 '연차(일)'에 값을 넣으면 그 값이 우선. '-' = 아직 입력 안 됨</div>
     </div>`;
   }
   return h;
