@@ -183,10 +183,10 @@ function projectGroups(){
   // 유형별로 묶기 (업무구분 시트의 유형 순서 = S.tasks 키 순서)
   const types = Object.keys(S.tasks).filter(t => t!=='사내업무' && t!=='휴무');
   rest.forEach(p => { if (types.indexOf(p.type) < 0) types.push(p.type); });
-  // 수주 전 검토는 메인 프로젝트(현상~감리) 다음에
+  // 임시 검토는 메인 프로젝트(현상~감리) 다음에
   const groups = types.map(t => [t, rest.filter(p => p.type === t)]);
   const at = types.indexOf('감리') + 1 || groups.length;
-  groups.splice(at, 0, ['수주 전 검토', S.projects.filter(p => isReview(p.no))]);
+  groups.splice(at, 0, ['임시 검토', S.projects.filter(p => isReview(p.no))]);
   return [['최근', rec]].concat(groups)
     .concat([['사내 · 휴무', S.projects.filter(p => p.type==='사내업무' || p.type==='휴무')]]);
 }
