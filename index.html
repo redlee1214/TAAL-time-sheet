@@ -171,7 +171,7 @@
 <div class="wrap">
   <header><div class="brand"><span class="logo" role="button" aria-label="TAAL" onclick="toggleSw()"></span><span class="sw" id="sw"></span></div><div class="me" id="me"></div></header>
   <div id="app"><div class="loading">불러오는 중…</div></div>
-<div class="ver">v1204.1924</div>
+<div class="ver">v1204.1935</div>
 </div>
 <div class="toast" id="toast"></div>
 
@@ -634,7 +634,17 @@ async function fcmToken(){
   }
   if (!firebase.apps.length) firebase.initializeApp(PUSH_CFG.config);
   const reg = await navigator.serviceWorker.ready;
-  return firebase.messaging().getToken({ vapidKey: PUSH_CFG.vapidKey, serviceWorkerRegistration: reg });
+  const msg = firebase.messaging();
+  // 앱을 보고 있을 때 온 알림은 SDK가 화면에 띄우지 않으므로 직접 표시
+  if (!window._fcmFg) {
+    window._fcmFg = true;
+    msg.onMessage(p => {
+      const n = (p && p.notification) || {};
+      reg.showNotification(n.title || '탈력근무', { body: n.body || '', icon: 'icons/icon-192.png', tag: 'taal-daily' })
+        .catch(() => toast(n.title || '알림이 도착했어요'));
+    });
+  }
+  return msg.getToken({ vapidKey: PUSH_CFG.vapidKey, serviceWorkerRegistration: reg });
 }
 async function pushSync(){   // 토큰이 바뀌었으면 서버에 다시 등록
   const t = await fcmToken();
