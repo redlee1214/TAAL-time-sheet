@@ -166,20 +166,51 @@ function dayHours(d){ return S.entries.filter(e=>e.date===d).reduce((s,e)=>s+e.h
 function isOff(d){ const w=dow(d); return w===0||w===6||S.holidays.indexOf(d)>=0; }
 function editable(d){ return d >= addDays(S.today, -S.editDays) && d <= addDays(S.today, 7); }
 
+// 프로젝트로 등록되기 전 검토건 (메모 필수)
+const REVIEW = 'TAAL-검토';
+const isReview = no => no === REVIEW;
+function canSave(){ return !!(F.projNo && F.task && (!isReview(F.projNo) || String(F.memo).trim())); }
+function updSave(){ const b = $('#save'); if (b) b.disabled = !canSave(); }
+
 // 최근 쓴 프로젝트를 위로
 function projectGroups(){
   const recent = [];
   [...S.entries].sort((a,b)=>b.date.localeCompare(a.date)).forEach(e=>{ if(recent.indexOf(e.projNo)<0) recent.push(e.projNo); });
   const by = no => S.projects.find(p=>p.no===no);
-  const fixed = p => p.type==='사내업무' || p.type==='휴무';
+  const fixed = p => p.type==='사내업무' || p.type==='휴무' || isReview(p.no);
   const rec = recent.map(by).filter(p=>p && !fixed(p)).slice(0,5);
   const rest = S.projects.filter(p=>!fixed(p) && rec.indexOf(p)<0);
   // 유형별로 묶기 (업무구분 시트의 유형 순서 = S.tasks 키 순서)
   const types = Object.keys(S.tasks).filter(t => t!=='사내업무' && t!=='휴무');
   rest.forEach(p => { if (types.indexOf(p.type) < 0) types.push(p.type); });
-  return [['최근', rec]]
+  return [['최근', rec], ['프로젝트 등록 전', S.projects.filter(p => isReview(p.no))]]
     .concat(types.map(t => [t, rest.filter(p => p.type === t)]))
-    .concat([['사내 · 휴무', S.projects.filter(fixed)]]);
+    .concat([['사내 · 휴무', S.projects.filter(p => p.type==='사내업무' || p.type==='휴무')]]);
+}
+
+// ── 화면 먼저, 서버는 뒤에서 ──
+// 열 때: 기기에 저장해 둔 지난 데이터로 바로 보여 주고 최신 데이터로 바꿈
+// 저장·수정·삭제: 화면에 바로 반영하고 서버 응답을 기다림 (실패하면 되돌림)
+const CK = 'taal_ts_cache_' + TOKEN;
+let INFLIGHT = 0, SYNCING = false, tmpN = 0;
+function localToday(){ return new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); }   // 한국 날짜
+function saveCache(){ try { if (S) localStorage.setItem(CK, JSON.stringify(S)); } catch(e) {} }
+function loadCache(){ try { return JSON.parse(localStorage.getItem(CK) || 'null'); } catch(e) { return null; } }
+function showMe(){ $('#me').innerHTML = `<b>${esc(S.me.name)}</b>님${SYNCING ? ' <small style="color:#999">· 갱신 중</small>' : ''}`; }
+// 서버 응답: 진행 중인 다른 요청이 없을 때만 목록을 서버 것으로 바꿈 (마지막 응답에 모두 들어 있음)
+async function send(fn, args, undo){
+  INFLIGHT++;
+  try {
+    const ent = await call(fn, TOKEN, ...args);
+    INFLIGHT--;
+    if (!INFLIGHT) S.entries = ent;
+    saveCache(); render();
+    return true;
+  } catch(e) {
+    INFLIGHT--;
+    undo(); fail(e); saveCache();
+    return false;
+  }
 }
 
 // ── 관리자 화면 ──
@@ -272,11 +303,11 @@ function render(){
     <div class="card">
       <h2><span>${Number(sel.slice(5,7))}월 ${Number(sel.slice(8))}일 (${W[dow(sel)]})${sel===S.today?' · 오늘':''}</span>
           <span class="tot">${tot}<small>h</small></span></h2>
-      ${list.length ? list.map(e=>`
-        <div class="entry ${can?'tap':''} ${e.id===F.editId?'editing':''}"><div class="t" ${can?`onclick="editEntry('${e.id}')"`:''}><div class="p">${esc(e.projName)}</div>
-          <div class="k">${esc(e.task)}${e.memo?' · '+esc(e.memo):''}</div></div>
-          <div class="hh" ${can?`onclick="editEntry('${e.id}')"`:''}>${e.hours}h</div>
-          ${can?`<button class="x" onclick="del('${e.id}')" aria-label="삭제">×</button>`:''}</div>`).join('')
+      ${list.length ? list.map(e=>{ const ok = can && !e.pending; return `
+        <div class="entry ${ok?'tap':''} ${e.id===F.editId?'editing':''}" ${e.pending?'style="opacity:.55"':''}><div class="t" ${ok?`onclick="editEntry('${e.id}')"`:''}><div class="p">${esc(e.projName)}</div>
+          <div class="k">${e.pending?'저장 중… · ':''}${esc(e.task)}${e.memo?' · '+esc(e.memo):''}</div></div>
+          <div class="hh" ${ok?`onclick="editEntry('${e.id}')"`:''}>${e.hours}h</div>
+          ${ok?`<button class="x" onclick="del('${e.id}')" aria-label="삭제">×</button>`:''}</div>`; }).join('')
         + (can && !F.editId ? '<div class="tap-hint">기록을 누르면 고칠 수 있어요</div>' : '')
         : `<div class="empty">아직 기록이 없습니다.</div>`}
       ${can && !list.length && prev ? `<button class="btn sec" onclick="copyFrom('${prev}')">${Number(prev.slice(5,7))}/${Number(prev.slice(8))} 기록 그대로 복사</button>`:''}
@@ -300,9 +331,13 @@ function render(){
         <button class="step" onclick="setH(F.hours+0.5)">+</button>
         <div class="chips">${[2,4,8].map(h=>`<button class="chip ${F.hours===h?'on':''}" onclick="setH(${h})">${h}</button>`).join('')}</div>
       </div>
-      <label class="l">메모 (선택)</label>
-      <input type="text" id="memo" value="${esc(F.memo)}" oninput="F.memo=this.value" placeholder="예: 3차 패널 수정">
-      <button class="btn pri" id="save" onclick="save()" ${F.projNo&&F.task?'':'disabled'}>${F.editId ? '수정 저장' : '저장'}</button>
+      ${isReview(F.projNo)
+        ? `<label class="l">메모 (필수) · 어떤 건인지</label>
+           <input type="text" id="memo" value="${esc(F.memo)}" oninput="F.memo=this.value; updSave()" placeholder="예: 성수동 근생 매입 검토">
+           <div class="stat">프로젝트로 등록되면 그때부터는 그 프로젝트에 기록해 주세요.</div>`
+        : `<label class="l">메모 (선택)</label>
+           <input type="text" id="memo" value="${esc(F.memo)}" oninput="F.memo=this.value; updSave()" placeholder="예: 3차 패널 수정">`}
+      <button class="btn pri" id="save" onclick="save()" ${canSave()?'':'disabled'}>${F.editId ? '수정 저장' : '저장'}</button>
       ${F.editId ? '<button class="btn sec" onclick="cancelEdit()">취소</button>' : ''}
     </div>` : `<div class="hint">${S.editDays}일보다 이전 기록은 관리자에게 수정을 요청해 주세요.</div>`}
     ${STANDALONE ? '' : '<div class="hint">홈 화면에 추가해 두면 앱처럼 쓸 수 있어요.<br>아이폰: 사파리 공유(□↑) → 홈 화면에 추가<br>갤럭시: 크롬 ⋮ → 홈 화면에 추가</div>'}`;
@@ -331,7 +366,7 @@ function setH(h){ F.hours=Math.min(24,Math.max(0.5,Math.round(h*2)/2)); render()
 const fmtH = h => (Math.round(h * 10) / 10).toLocaleString('ko-KR') + 'h';
 function statLine(p){
   const s = (S.stats || {})[p.no] || { total:0, mine:0, month:0, people:0 };
-  if (p.type === '사내업무' || p.type === '휴무')
+  if (p.type === '사내업무' || p.type === '휴무' || isReview(p.no))
     return `<div class="stat">내 기록 누적 <b>${fmtH(s.mine)}</b></div>`;
   return `<div class="stat"><span class="badge">${esc(p.type)}</span> 전체 누적 <b>${fmtH(s.total)}</b> · 참여 ${s.people}명<br>내 기록 ${fmtH(s.mine)} · 이번 달 전체 ${fmtH(s.month)}</div>`;
 }
@@ -347,41 +382,63 @@ function bumpStats(items, sign, keepPeople){
   });
 }
 
+// 새 기록을 화면에 바로 추가 (서버 응답 전까지 '저장 중…')
+function addLocal(items){
+  const tmp = items.map(it => {
+    const p = S.projects.find(x => x.no === it.projNo) || {};
+    return { id: 'tmp' + (++tmpN), date: it.date, projNo: it.projNo, projName: p.name || it.projNo, type: p.type || '',
+      task: it.task, hours: it.hours, memo: it.memo, pending: true };
+  });
+  S.entries = S.entries.concat(tmp);
+  bumpStats(items, 1);
+  return () => { S.entries = S.entries.filter(e => tmp.indexOf(e) < 0); bumpStats(items, -1); };
+}
+
 async function save(){
-  const b=$('#save'); b.disabled=true; b.textContent='저장 중…';
-  try{
-    const item = {date:sel, projNo:F.projNo, task:F.task, hours:F.hours, memo:F.memo};
-    if (F.editId) {
-      const old = editOrig;
-      S.entries = await call('api_update', TOKEN, F.editId, item);
-      // 같은 프로젝트면 인원 수는 그대로, 프로젝트를 바꿨으면 양쪽 인원 수도 다시 계산
-      const same = old && old.projNo === item.projNo;
-      if (old) bumpStats([{ projNo:old.projNo, hours:old.hours, date:old.date }], -1, same);
-      bumpStats([item], 1, same);
-      resetForm(); toast('수정했습니다'); render();
-    } else {
-      S.entries = await call('api_add', TOKEN, [item]);
-      bumpStats([item], 1);
-      F.memo=''; toast('저장했습니다'); render();
-    }
-  }catch(e){ fail(e); }
+  if (!canSave()) return;
+  const item = {date:sel, projNo:F.projNo, task:F.task, hours:F.hours, memo:F.memo};
+  if (F.editId) {
+    const id = F.editId, old = editOrig || S.entries.find(e => e.id === id);
+    const p = S.projects.find(x => x.no === item.projNo) || {};
+    const upd = Object.assign({}, old, { projNo:item.projNo, projName:p.name || item.projNo, type:p.type || '',
+      task:item.task, hours:item.hours, memo:item.memo, pending:true });
+    // 같은 프로젝트면 인원 수는 그대로, 프로젝트를 바꿨으면 양쪽 인원 수도 다시 계산
+    const same = old.projNo === item.projNo;
+    const swap = (from, to) => { const i = S.entries.indexOf(from); if (i >= 0) S.entries[i] = to; };
+    swap(old, upd);
+    bumpStats([{ projNo:old.projNo, hours:old.hours, date:old.date }], -1, same);
+    bumpStats([item], 1, same);
+    resetForm(); render();
+    if (await send('api_update', [id, item], () => {
+      swap(upd, old);
+      bumpStats([item], -1, same); bumpStats([{ projNo:old.projNo, hours:old.hours, date:old.date }], 1, same);
+    })) toast('수정했습니다');
+  } else {
+    const undo = addLocal([item]);
+    F.memo = ''; render();
+    if (await send('api_add', [[item]], undo)) toast('저장했습니다');
+  }
 }
 async function del(id){
   if(!confirm('이 기록을 삭제할까요?')) return;
   const e0 = S.entries.find(x=>x.id===id);
-  try{
-    S.entries = await call('api_delete', TOKEN, id);
-    if (e0) bumpStats([e0], -1);
-    if (F.editId === id) resetForm();
-    toast('삭제했습니다'); render();
-  }catch(e){ fail(e); }
+  if (!e0) return;
+  S.entries = S.entries.filter(x => x !== e0);
+  bumpStats([e0], -1);
+  if (F.editId === id) resetForm();
+  render();
+  if (await send('api_delete', [id], () => { S.entries.push(e0); bumpStats([e0], 1); })) toast('삭제했습니다');
 }
 async function copyFrom(d){
-  const items = S.entries.filter(e=>e.date===d).map(e=>({date:sel, projNo:e.projNo, task:e.task, hours:e.hours, memo:''}))
+  const items = S.entries.filter(e=>e.date===d && !e.pending).map(e=>({date:sel, projNo:e.projNo, task:e.task, hours:e.hours, memo:isReview(e.projNo) ? e.memo : ''}))
     .filter(it=>S.projects.some(p=>p.no===it.projNo));
   if(!items.length) return toast('복사할 수 있는 기록이 없습니다');
-  try{ S.entries = await call('api_add', TOKEN, items); bumpStats(items, 1); toast(items.length+'건 복사했습니다'); render(); }catch(e){ fail(e); }
+  const undo = addLocal(items);
+  render();
+  if (await send('api_add', [items], undo)) toast(items.length+'건 복사했습니다');
 }
+
+function start(){ sel = S.today; weekStart = monday(S.today); }
 
 function useCode(){
   const c = ($('#code').value || '').trim().replace(/^.*[?&]u=/, '');
@@ -397,12 +454,24 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
       <button class="chip on" onclick="useCode()">확인</button></div></div>`;
     return;
   }
+  const cached = loadCache();
+  if (cached && cached.me && cached.entries) {
+    S = cached; S.today = localToday(); SYNCING = true;
+    start(); showMe(); render();
+  }
   try{
-    S = await call('api_bootstrap', TOKEN);
-    $('#me').innerHTML = `<b>${esc(S.me.name)}</b>님`;
-    sel = S.today; weekStart = monday(S.today);
-    render();
-  }catch(e){ $('#app').innerHTML = `<div class="err">${esc((e&&e.message)||'불러오지 못했습니다')}</div>`; }
+    const fresh = await call('api_bootstrap', TOKEN);
+    const first = !S;
+    // 열자마자 저장한 기록이 아직 서버로 가는 중이면 목록·누적은 그 응답을 기다림
+    if (S && INFLIGHT) { fresh.entries = S.entries; fresh.stats = S.stats; }
+    S = fresh;
+    if (first) start();
+    SYNCING = false; showMe(); render(); saveCache();
+  }catch(e){
+    SYNCING = false;
+    if (!S) $('#app').innerHTML = `<div class="err">${esc((e&&e.message)||'불러오지 못했습니다')}</div>`;
+    else { showMe(); toast('최신 정보를 불러오지 못했습니다'); }
+  }
 })();
 </script>
 </body>
