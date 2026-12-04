@@ -132,7 +132,7 @@
 <div class="wrap">
   <header><div class="brand"><span class="logo" role="button" aria-label="TAAL" onclick="toggleSw()"></span><span class="sw" id="sw"></span></div><div class="me" id="me"></div></header>
   <div id="app"><div class="loading">불러오는 중…</div></div>
-<div class="ver">v1204.1514</div>
+<div class="ver">v1204.1518</div>
 </div>
 <div class="toast" id="toast"></div>
 
@@ -255,7 +255,7 @@ async function send(fn, args, undo){
 let VIEW = 'me';      // 'me' | 'admin'
 let A = null;         // 관리자 데이터
 function tabs(){
-  if (!S.me.isAdmin) return '';
+  if (!S.me.isAdmin || S.me.records === false) return '';   // 관리 전용 계정은 탭 없이 관리 화면만
   return `<div class="tabs"><button class="${VIEW==='me'?'on':''}" onclick="setView('me')">내 기록</button>
     <button class="${VIEW==='admin'?'on':''}" onclick="setView('admin')">관리</button></div>`;
 }
@@ -315,6 +315,10 @@ function renderAdmin(){
 
 function render(){
   if(!S) return;
+  if (S.me.records === false) {          // 관리 전용 (대표·교수 등)
+    if (!S.me.isAdmin) { $('#app').innerHTML = '<div class="err">기록 대상이 아닌 계정입니다.<br>관리자에게 문의해 주세요.</div>'; return; }
+    VIEW = 'admin';
+  }
   if (VIEW === 'admin') { $('#app').innerHTML = renderAdmin(); return; }
   const days = [...Array(7)].map((_,i)=>addDays(weekStart,i));
   const list = S.entries.filter(e=>e.date===sel);
