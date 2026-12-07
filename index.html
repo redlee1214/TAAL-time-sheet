@@ -187,7 +187,7 @@
 <div class="wrap">
   <header><div class="brand"><span class="logo" role="button" aria-label="TAAL" onclick="toggleSw()"></span><span class="sw" id="sw"></span></div><div class="me" id="me"></div></header>
   <div id="app"><div class="loading">불러오는 중…</div></div>
-<div class="ver">v1207.1440</div>
+<div class="ver">v1207.1517</div>
 </div>
 <div class="toast" id="toast"></div>
 
@@ -256,7 +256,8 @@ function fail(e){ toast((e && e.message) || '오류가 발생했습니다'); ren
 
 function dayHours(d){ return S.entries.filter(e=>e.date===d).reduce((s,e)=>s+e.hours,0); }
 function isOff(d){ const w=dow(d); return w===0||w===6||S.holidays.indexOf(d)>=0; }
-function editable(d){ return d >= addDays(S.today, -S.editDays) && d <= addDays(S.today, 7); }
+function editFrom(){ return S.editFrom || addDays(S.today, -S.editDays); }
+function editable(d){ return d >= editFrom() && d <= addDays(S.today, 7); }
 
 // 프로젝트로 등록되기 전 검토건 (메모 필수)
 const REVIEW = 'TAAL-검토';
@@ -611,7 +612,7 @@ function render(){
       <button onclick="shiftWeek(7)" ${addDays(weekStart,7)>S.today?'disabled style="opacity:.3"':''}>다음주 ›</button>
     </div>
     <div class="calbox"><div class="week ${(() => { const a = WK_ANIM; WK_ANIM = ''; return a; })()}" data-sw="week" ontouchstart="calTs(event)" ontouchmove="calTm(event)" ontouchend="calTe(event)" ontouchcancel="calTe(event)">${days.map(d=>{
-      const h=dayHours(d), off=isOff(d), miss=!off && h===0 && d<=S.today && (!S.since || d>=S.since);
+      const h=dayHours(d), off=isOff(d), miss=!off && h===0 && d<=S.today && d>=editFrom();   // 고칠 수 없는 지난 날은 미입력 표시 안 함
       return `<div class="day ${off&&!h?'off':''} ${miss?'miss':''} ${d===sel?'sel':''}" onclick="pick('${d}')">
         <div class="w">${W[dow(d)]}</div><div class="n">${Number(d.slice(8))}</div>
         <div class="h">${h?h+'h':(miss?'미입력':'')}</div></div>`;}).join('')}
@@ -657,7 +658,7 @@ function render(){
            <input type="text" id="memo" value="${esc(F.memo)}" oninput="F.memo=this.value; updSave()" placeholder="예: 3차 패널 수정">`}
       <button class="btn pri" id="save" onclick="save()" ${canSave()?'':'disabled'}>${F.editId ? '수정 저장' : '저장'}</button>
       ${F.editId ? '<button class="btn sec" onclick="cancelEdit()">취소</button>' : ''}
-    </div>` : `<div class="hint">${S.editDays}일보다 이전 기록은 관리자에게 수정을 요청해 주세요.</div>`}
+    </div>` : `<div class="hint">${md2(editFrom())} 이전 기록은 관리자에게 수정을 요청해 주세요.</div>`}
     ${pushCard()}
     ${STANDALONE ? '' : '<div class="hint">홈 화면에 추가해 두면 앱처럼 쓸 수 있어요.<br>아이폰: 사파리 공유(□↑) → 홈 화면에 추가<br>갤럭시: 크롬 ⋮ → 홈 화면에 추가</div>'}`;
 }
@@ -730,7 +731,7 @@ function shiftWeek(n){
   weekStart = addDays(weekStart, n);
   const days = [...Array(7)].map((_, i) => addDays(weekStart, i));
   if (days.indexOf(S.today) >= 0) sel = S.today;
-  else sel = days.find(d => !isOff(d) && d <= S.today && dayHours(d) === 0) || weekStart;
+  else sel = days.find(d => !isOff(d) && d <= S.today && editable(d) && dayHours(d) === 0) || weekStart;
   render();
   return true;
 }
