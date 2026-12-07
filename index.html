@@ -185,7 +185,7 @@
 <div class="wrap">
   <header><div class="brand"><span class="logo" role="button" aria-label="TAAL" onclick="toggleSw()"></span><span class="sw" id="sw"></span></div><div class="me" id="me"></div></header>
   <div id="app"><div class="loading">불러오는 중…</div></div>
-<div class="ver">v1207.1346</div>
+<div class="ver">v1207.1359</div>
 </div>
 <div class="toast" id="toast"></div>
 
@@ -459,7 +459,7 @@ function renderLeave(){
         ${s.absence ? '<span>-</span><span>-</span><span>-</span><span>-</span>'   // 휴직 중: 이름만, 숫자는 복귀 때 다시 산정 (DJ)
           : `<span>${s.grant === null ? '-' : s.grant}</span><span>${s.used}</span><span>${s.plan || '-'}</span>
         <span style="font-weight:700;${s.remain !== null && s.remain <= 0 ? 'color:var(--or)' : ''}">${s.remain === null ? '-' : s.remain}</span>`}</div>`).join('')}
-      <div class="hint" style="text-align:left">정규직만 표시. 직원 탭 N열 입사일로 자동 계산: 입사한 해 한 달에 1일, 다음 해 15일, 4년째부터 2년마다 +1 (최대 25일).<br>M열 '연차(일)'에 값을 넣으면 그 값이 우선. '-' = 아직 입력 안 됨 · 휴직 중은 복귀할 때 다시 산정</div>
+      <div class="hint" style="text-align:left">정규직만 표시.<br>직원 탭 M열 '연차(일)'에 값을 넣으면 그 값이 우선. '-' = 아직 입력 안 됨 · 휴직 중은 복귀할 때 다시 산정</div>
     </div>`;
   }
   return h;
