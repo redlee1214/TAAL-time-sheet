@@ -155,8 +155,9 @@
   .calhd .nav .now { width:auto; border-radius:16px; padding:0 11px; font-size:12px; font-weight:600; color:var(--or); border-color:var(--or-t); }
   .calbox { overflow:hidden; }
   .cal { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); touch-action:pan-y; will-change:transform; }
-  .cal.in-l { animation:calInL .24s ease-out; }
-  .cal.in-r { animation:calInR .24s ease-out; }
+  .cal.in-l, .week.in-l { animation:calInL .24s ease-out; }
+  .cal.in-r, .week.in-r { animation:calInR .24s ease-out; }
+  .week { touch-action:pan-y; }
   @keyframes calInL { from { opacity:0; transform:translateX(28px); } to { opacity:1; transform:none; } }
   @keyframes calInR { from { opacity:0; transform:translateX(-28px); } to { opacity:1; transform:none; } }
   .cal .cw { font-size:11px; font-weight:600; color:#AAA; text-align:center; padding:0 0 8px; }
@@ -186,7 +187,7 @@
 <div class="wrap">
   <header><div class="brand"><span class="logo" role="button" aria-label="TAAL" onclick="toggleSw()"></span><span class="sw" id="sw"></span></div><div class="me" id="me"></div></header>
   <div id="app"><div class="loading">불러오는 중…</div></div>
-<div class="ver">v1207.1409</div>
+<div class="ver">v1207.1440</div>
 </div>
 <div class="toast" id="toast"></div>
 
@@ -480,7 +481,7 @@ function calToday(){ const ym = S.today.slice(0, 7); if (ym === CAL.ym) return;
   CAL.anim = ym > CAL.ym ? 'in-l' : 'in-r'; CAL.ym = ym; CAL.sel = ''; render(); }
 function calPick(d){ if (CAL.noClick) return; CAL.sel = CAL.sel === d ? '' : d; render(); }
 // 좌우로 밀어서 이전·다음 달 (세로 스크롤은 그대로)
-let CT = null;
+let CT = null, WK_ANIM = '';
 function calTs(e){ if (e.touches.length !== 1) { CT = null; return; } const t = e.touches[0]; CT = { x:t.clientX, y:t.clientY, dx:0, h:null }; }
 function calTm(e){
   if (!CT) return;
@@ -494,7 +495,8 @@ function calTe(e){
   if (!CT) return;
   const el = e.currentTarget, { dx, h } = CT; CT = null;
   if (h) { CAL.noClick = true; setTimeout(() => { CAL.noClick = false; }, 350); }
-  if (h && Math.abs(dx) > 50 && calMove(dx < 0 ? 1 : -1)) return;
+  const go = el.dataset.sw === 'week' ? n => shiftWeek(7 * n) : calMove;   // 타임시트 주간 칸 / 연차 달력
+  if (h && Math.abs(dx) > 50 && go(dx < 0 ? 1 : -1)) return;
   el.style.transition = 'transform .2s ease-out, opacity .2s'; el.style.transform = ''; el.style.opacity = '';
 }
 function calUse(d){ LF.from = d; LF.to = d; CAL.sel = ''; render();
@@ -608,12 +610,12 @@ function render(){
       <span>${weekStart.slice(5).replace('-','.')} – ${addDays(weekStart,6).slice(5).replace('-','.')}</span>
       <button onclick="shiftWeek(7)" ${addDays(weekStart,7)>S.today?'disabled style="opacity:.3"':''}>다음주 ›</button>
     </div>
-    <div class="week">${days.map(d=>{
+    <div class="calbox"><div class="week ${(() => { const a = WK_ANIM; WK_ANIM = ''; return a; })()}" data-sw="week" ontouchstart="calTs(event)" ontouchmove="calTm(event)" ontouchend="calTe(event)" ontouchcancel="calTe(event)">${days.map(d=>{
       const h=dayHours(d), off=isOff(d), miss=!off && h===0 && d<=S.today && (!S.since || d>=S.since);
       return `<div class="day ${off&&!h?'off':''} ${miss?'miss':''} ${d===sel?'sel':''}" onclick="pick('${d}')">
         <div class="w">${W[dow(d)]}</div><div class="n">${Number(d.slice(8))}</div>
         <div class="h">${h?h+'h':(miss?'미입력':'')}</div></div>`;}).join('')}
-    </div>
+    </div></div>
 
     <div class="card">
       <h2><span>${Number(sel.slice(5,7))}월 ${Number(sel.slice(8))}일 (${W[dow(sel)]})${sel===S.today?' · 오늘':''}</span>
@@ -719,15 +721,18 @@ async function pushTest(){
   catch (e) { fail(e); }
 }
 
-function pick(d){ if (F.editId) resetForm(); sel=d; render(); }
+function pick(d){ if (CAL.noClick) return; if (F.editId) resetForm(); sel=d; render(); }
 // 주를 옮기면: 이번 주면 오늘, 지난 주면 그 주의 첫 미입력 근무일(없으면 월요일)을 선택
 function shiftWeek(n){
   if (F.editId) resetForm();
+  if (n > 0 && addDays(weekStart, n) > S.today) return false;   // 다음 주는 오늘이 지나야
+  WK_ANIM = n > 0 ? 'in-l' : 'in-r';
   weekStart = addDays(weekStart, n);
   const days = [...Array(7)].map((_, i) => addDays(weekStart, i));
   if (days.indexOf(S.today) >= 0) sel = S.today;
   else sel = days.find(d => !isOff(d) && d <= S.today && dayHours(d) === 0) || weekStart;
   render();
+  return true;
 }
 
 // 기록 수정: 누르면 아래 입력칸에 채워짐
