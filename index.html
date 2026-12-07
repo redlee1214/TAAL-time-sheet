@@ -146,22 +146,36 @@
   .grid5.hd { border-top:none; font-size:11px; color:var(--sub); padding-top:0; }
   .grid5.hd > :first-child { font-size:11px; font-weight:500; }
   .lock { font-size:11px; color:var(--sub); }
-  .cal { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); border-top:1px solid var(--line); border-left:1px solid var(--line); }
-  .cal .cw { font-size:11px; color:var(--sub); text-align:center; padding:5px 0; border-right:1px solid var(--line); border-bottom:1px solid var(--line); }
-  .cd { min-height:64px; padding:3px 2px 4px; border-right:1px solid var(--line); border-bottom:1px solid var(--line); cursor:pointer; min-width:0; overflow:hidden; }
-  .cd .cn { font-size:12px; font-weight:600; padding:0 2px; }
-  .cd.out { background:#FAFAFA; }
-  .cd.out .cn, .cd.out .cl { opacity:.4; }
+  .calhd { display:flex; align-items:center; gap:6px; margin:-2px 0 14px; }
+  .calhd .ym { font-size:19px; font-weight:700; letter-spacing:-.3px; }
+  .calhd .cnt { font-size:12px; color:var(--sub); margin-left:4px; }
+  .calhd .nav { margin-left:auto; display:flex; gap:6px; align-items:center; }
+  .calhd .nav button { width:32px; height:32px; border-radius:50%; border:1px solid var(--line); background:#fff; color:var(--ink); font:inherit; font-size:17px; line-height:1; padding:0 0 2px; }
+  .calhd .nav button:disabled { opacity:.3; }
+  .calhd .nav .now { width:auto; border-radius:16px; padding:0 11px; font-size:12px; font-weight:600; color:var(--or); border-color:var(--or-t); }
+  .calbox { overflow:hidden; }
+  .cal { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); touch-action:pan-y; will-change:transform; }
+  .cal.in-l { animation:calInL .24s ease-out; }
+  .cal.in-r { animation:calInR .24s ease-out; }
+  @keyframes calInL { from { opacity:0; transform:translateX(28px); } to { opacity:1; transform:none; } }
+  @keyframes calInR { from { opacity:0; transform:translateX(-28px); } to { opacity:1; transform:none; } }
+  .cal .cw { font-size:11px; font-weight:600; color:#AAA; text-align:center; padding:0 0 8px; }
+  .cd { min-height:68px; padding:5px 2px 4px; border-top:1px solid #F1F1F1; cursor:pointer; min-width:0; overflow:hidden; border-radius:0; transition:background .15s; }
+  .cd .cn { width:24px; height:24px; line-height:24px; margin:0 auto 2px; text-align:center; border-radius:50%; font-size:13px; font-weight:600; }
+  .cd.out .cn, .cd.out .cl, .cd.out .ch { opacity:.28; }
   .sun .cn, .cw.sun, .cd .ch { color:var(--or); }
   .sat .cn, .cw.sat { color:#6081C1; }
-  .cd .ch { font-size:9px; line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding:0 2px; }
-  .cd.today .cn { display:inline-block; background:var(--ink); color:#fff !important; border-radius:9px; padding:0 5px; }
-  .cd.sel { background:var(--or-tt); box-shadow:inset 0 0 0 2px var(--or); }
-  .cl { font-size:10px; line-height:15px; margin-top:2px; padding:0 3px; border-radius:4px; white-space:nowrap; overflow:hidden; text-overflow:clip; letter-spacing:-.4px; }
-  .cm { font-size:10px; color:var(--sub); padding:0 3px; }
+  .cd .ch { font-size:9px; line-height:1.2; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding:0 1px; }
+  .cd.today .cn { background:var(--or); color:#fff !important; }
+  .cd.sel { background:var(--or-tt); border-radius:12px; border-top-color:transparent; }
+  .cl { font-size:10px; line-height:17px; margin:2px 1px 0; padding:0 2px; border-radius:6px; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:clip; letter-spacing:-.4px; font-weight:600; }
+  .cm { font-size:10px; color:var(--sub); text-align:center; margin-top:1px; }
   .c-full { background:var(--or); color:#fff; }
   .c-half { background:var(--or-t); color:var(--or); }
-  .c-off { background:#E6E6E6; color:#555; }
+  .c-off { background:#EEEEEE; color:#666; }
+  .calfoot { display:flex; align-items:center; margin-top:10px; padding-top:10px; border-top:1px solid #F1F1F1; }
+  .calfoot .legend { margin-top:0; }
+  .calfoot .swh { margin-left:auto; font-size:11px; color:#BBB; }
   .legend i.c-full, .legend i.c-half, .legend i.c-off { border-radius:3px; }
   .cdet { margin-top:12px; }
   .badge { display:inline-block; background:var(--or); color:#fff; font-size:12px; font-weight:600; padding:2px 8px; border-radius:6px; margin-right:4px; vertical-align:1px; }
@@ -171,7 +185,7 @@
 <div class="wrap">
   <header><div class="brand"><span class="logo" role="button" aria-label="TAAL" onclick="toggleSw()"></span><span class="sw" id="sw"></span></div><div class="me" id="me"></div></header>
   <div id="app"><div class="loading">불러오는 중…</div></div>
-<div class="ver">v1204.1935</div>
+<div class="ver">v1207.1123</div>
 </div>
 <div class="toast" id="toast"></div>
 
@@ -451,14 +465,37 @@ function renderLeave(){
   return h;
 }
 // 팀 휴가 달력 (노션 달력처럼 한 달 전체). 날짜를 누르면 아래에 그날 휴가자
-const CAL = { ym:'', sel:'' };
+const CAL = { ym:'', sel:'', anim:'', min:'', max:'', noClick:false };
 const LSHORT = { '연차':'연차', '오전 반차':'오전', '오후 반차':'오후', '공가':'공가' };
 const lcls = t => t === '연차' ? 'c-full' : isHalf(t) ? 'c-half' : 'c-off';
 function calMove(n){
   const [y, m] = CAL.ym.split('-').map(Number), d = new Date(Date.UTC(y, m - 1 + n, 1));
-  CAL.ym = d.toISOString().slice(0, 7); CAL.sel = ''; render();
+  const ym = d.toISOString().slice(0, 7);
+  if ((CAL.min && ym < CAL.min) || (CAL.max && ym > CAL.max)) return false;
+  CAL.ym = ym; CAL.sel = ''; CAL.anim = n > 0 ? 'in-l' : 'in-r'; render();
+  return true;
 }
-function calPick(d){ CAL.sel = CAL.sel === d ? '' : d; render(); }
+function calToday(){ const ym = S.today.slice(0, 7); if (ym === CAL.ym) return;
+  CAL.anim = ym > CAL.ym ? 'in-l' : 'in-r'; CAL.ym = ym; CAL.sel = ''; render(); }
+function calPick(d){ if (CAL.noClick) return; CAL.sel = CAL.sel === d ? '' : d; render(); }
+// 좌우로 밀어서 이전·다음 달 (세로 스크롤은 그대로)
+let CT = null;
+function calTs(e){ if (e.touches.length !== 1) { CT = null; return; } const t = e.touches[0]; CT = { x:t.clientX, y:t.clientY, dx:0, h:null }; }
+function calTm(e){
+  if (!CT) return;
+  const t = e.touches[0], dx = t.clientX - CT.x, dy = t.clientY - CT.y;
+  if (CT.h === null && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) CT.h = Math.abs(dx) > Math.abs(dy) * 1.2;
+  if (!CT.h) return;
+  CT.dx = dx;
+  const el = e.currentTarget; el.style.transition = 'none'; el.style.transform = `translateX(${dx * 0.4}px)`; el.style.opacity = String(1 - Math.min(Math.abs(dx) / 600, .35));
+}
+function calTe(e){
+  if (!CT) return;
+  const el = e.currentTarget, { dx, h } = CT; CT = null;
+  if (h) { CAL.noClick = true; setTimeout(() => { CAL.noClick = false; }, 350); }
+  if (h && Math.abs(dx) > 50 && calMove(dx < 0 ? 1 : -1)) return;
+  el.style.transition = 'transform .2s ease-out, opacity .2s'; el.style.transform = ''; el.style.opacity = '';
+}
 function calUse(d){ LF.from = d; LF.to = d; CAL.sel = ''; render();
   const f = document.querySelector('#lform'); if (f) f.scrollIntoView({ behavior:'smooth', block:'start' }); }
 function renderCal(Lv){
@@ -469,6 +506,8 @@ function renderCal(Lv){
   const by = {};
   Lv.team.forEach(x => { (by[x.date] = by[x.date] || []).push(x); });
   const minYm = (Number(Lv.year) - 1) + '-12', maxYm = (Number(Lv.year) + 1) + '-12';
+  CAL.min = minYm; CAL.max = maxYm;
+  const anim = CAL.anim; CAL.anim = '';
   let cells = '', d = start;
   for (let i = 0; i < 42; i++, d = addDays(d, 1)) {
     if (i === 35 && d.slice(0, 7) !== CAL.ym) break;   // 5주로 끝나는 달
@@ -491,14 +530,17 @@ function renderCal(Lv){
       ${S.me.records !== false && CAL.sel >= Lv.editFrom && !names[CAL.sel] && dow(CAL.sel) % 6 ? `<button class="btn sec" onclick="calUse('${CAL.sel}')">이 날로 연차 등록</button>` : ''}</div>`;
   }
   return `<div class="card">
-    <div class="weeknav" style="margin:-4px 0 6px">
-      <button onclick="calMove(-1)" ${CAL.ym <= minYm ? 'disabled style="opacity:.3"' : ''}>‹</button>
-      <span><b style="color:var(--ink);font-size:15px">${y}년 ${m}월</b> 팀 휴가${mc.length ? ` · ${mc.length}건` : ''}</span>
-      <button onclick="calMove(1)" ${CAL.ym >= maxYm ? 'disabled style="opacity:.3"' : ''}>›</button>
+    <div class="calhd">
+      <span class="ym">${y}년 ${m}월</span><span class="cnt">팀 휴가 ${mc.length}건</span>
+      <span class="nav">
+        ${CAL.ym !== S.today.slice(0, 7) ? '<button class="now" onclick="calToday()">오늘</button>' : ''}
+        <button onclick="calMove(-1)" aria-label="이전 달" ${CAL.ym <= minYm ? 'disabled' : ''}>‹</button>
+        <button onclick="calMove(1)" aria-label="다음 달" ${CAL.ym >= maxYm ? 'disabled' : ''}>›</button>
+      </span>
     </div>
-    <div class="cal">${'일월화수목금토'.split('').map((x, i) => `<div class="cw ${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}">${x}</div>`).join('')}${cells}</div>
-    <div class="legend"><i class="c-full"></i>연차 <i class="c-half"></i>반차 <i class="c-off"></i>공가
-      ${CAL.ym !== S.today.slice(0, 7) ? `<button class="rf" style="margin-left:auto" onclick="CAL.ym=S.today.slice(0,7); CAL.sel=''; render()">이번 달</button>` : ''}</div>
+    <div class="calbox"><div class="cal ${anim}" ontouchstart="calTs(event)" ontouchmove="calTm(event)" ontouchend="calTe(event)" ontouchcancel="calTe(event)">${'일월화수목금토'.split('').map((x, i) => `<div class="cw ${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}">${x}</div>`).join('')}${cells}</div></div>
+    <div class="calfoot"><div class="legend"><i class="c-full"></i>연차 <i class="c-half"></i>반차 <i class="c-off"></i>공가</div>
+      <span class="swh">← 밀어서 달 이동 →</span></div>
     ${det}
   </div>`;
 }
