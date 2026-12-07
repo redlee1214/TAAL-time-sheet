@@ -185,7 +185,7 @@
 <div class="wrap">
   <header><div class="brand"><span class="logo" role="button" aria-label="TAAL" onclick="toggleSw()"></span><span class="sw" id="sw"></span></div><div class="me" id="me"></div></header>
   <div id="app"><div class="loading">불러오는 중…</div></div>
-<div class="ver">v1207.1123</div>
+<div class="ver">v1207.1346</div>
 </div>
 <div class="toast" id="toast"></div>
 
@@ -455,7 +455,7 @@ function renderLeave(){
   if (Lv.all) {
     h += `<div class="card"><h2><span>직원별 연차 · ${Lv.year}년</span></h2>
       <div class="grid5 hd"><span>이름</span><span>부여</span><span>사용</span><span>예정</span><span>남음</span></div>
-      ${Lv.all.map(s => `<div class="grid5"><span>${esc(s.name)}<small>${s.absence ? `<b style="color:var(--or);font-weight:600">${esc(s.absence)}</b> · ` : ''}${esc(s.position || '')}${s.hire ? ' · ' + esc(String(s.hire).slice(0, 7).replace('-', '.')) + ' 입사' : ''}</small></span>
+      ${Lv.all.map(s => `<div class="grid5"><span>${esc(s.name)}<small>${s.absence ? `<b style="color:var(--or);font-weight:600">${esc(s.absence)}</b> · ` : ''}${esc(s.position || '')}</small></span>
         ${s.absence ? '<span>-</span><span>-</span><span>-</span><span>-</span>'   // 휴직 중: 이름만, 숫자는 복귀 때 다시 산정 (DJ)
           : `<span>${s.grant === null ? '-' : s.grant}</span><span>${s.used}</span><span>${s.plan || '-'}</span>
         <span style="font-weight:700;${s.remain !== null && s.remain <= 0 ? 'color:var(--or)' : ''}">${s.remain === null ? '-' : s.remain}</span>`}</div>`).join('')}
