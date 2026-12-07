@@ -170,6 +170,7 @@
   .cd.sel { background:var(--or-tt); border-radius:12px; border-top-color:transparent; }
   .cl { font-size:10px; line-height:17px; margin:2px 1px 0; padding:0 2px; border-radius:6px; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:clip; letter-spacing:-.4px; font-weight:600; }
   .cm { font-size:10px; color:var(--sub); text-align:center; margin-top:1px; }
+  .cb { font-size:10px; line-height:16px; margin:2px 1px 0; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:clip; letter-spacing:-.5px; font-weight:600; color:#AE8F70; background:#F5F1EC; border-radius:6px; }
   .c-full { background:var(--or); color:#fff; }
   .c-half { background:var(--or-t); color:var(--or); }
   .c-off { background:#EEEEEE; color:#666; }
@@ -185,7 +186,7 @@
 <div class="wrap">
   <header><div class="brand"><span class="logo" role="button" aria-label="TAAL" onclick="toggleSw()"></span><span class="sw" id="sw"></span></div><div class="me" id="me"></div></header>
   <div id="app"><div class="loading">불러오는 중…</div></div>
-<div class="ver">v1207.1359</div>
+<div class="ver">v1207.1409</div>
 </div>
 <div class="toast" id="toast"></div>
 
@@ -505,28 +506,35 @@ function renderCal(Lv){
   const names = Lv.holidayNames || {};
   const by = {};
   Lv.team.forEach(x => { (by[x.date] = by[x.date] || []).push(x); });
+  // 생일 (매년 같은 날, 2/29생은 평년에 2/28)
+  const bd = {};
+  (Lv.birthdays || []).forEach(b => { (bd[b.md] = bd[b.md] || []).push(b.name); });
+  const bdOf = d => { const md = d.slice(5), y4 = Number(d.slice(0, 4)), leap = (y4 % 4 === 0 && y4 % 100 !== 0) || y4 % 400 === 0;
+    return (bd[md] || []).concat(md === '02-28' && !leap ? (bd['02-29'] || []) : []); };
   const minYm = (Number(Lv.year) - 1) + '-12', maxYm = (Number(Lv.year) + 1) + '-12';
   CAL.min = minYm; CAL.max = maxYm;
   const anim = CAL.anim; CAL.anim = '';
   let cells = '', d = start;
   for (let i = 0; i < 42; i++, d = addDays(d, 1)) {
     if (i === 35 && d.slice(0, 7) !== CAL.ym) break;   // 5주로 끝나는 달
-    const inM = d.slice(0, 7) === CAL.ym, w = dow(d), hol = names[d], list = by[d] || [];
+    const inM = d.slice(0, 7) === CAL.ym, w = dow(d), hol = names[d], list = by[d] || [], bl = bdOf(d), room = Math.max(1, 3 - bl.length);
     cells += `<div class="cd ${inM ? '' : 'out'} ${w === 0 || hol ? 'sun' : w === 6 ? 'sat' : ''} ${d === S.today ? 'today' : ''} ${d === CAL.sel ? 'sel' : ''}" onclick="calPick('${d}')">
       <div class="cn">${Number(d.slice(8))}</div>
       ${hol ? `<div class="ch">${esc(String(hol).replace(/^쉬는 날\s*/, '대체 '))}</div>` : ''}
-      ${list.slice(0, 3).map(x => `<div class="cl ${lcls(x.type)}">${esc(x.name)}</div>`).join('')}
-      ${list.length > 3 ? `<div class="cm">+${list.length - 3}</div>` : ''}</div>`;
+      ${bl.map(n => `<div class="cb">🎂${esc(n)}</div>`).join('')}
+      ${list.slice(0, room).map(x => `<div class="cl ${lcls(x.type)}">${esc(x.name)}</div>`).join('')}
+      ${list.length > room ? `<div class="cm">+${list.length - room}</div>` : ''}</div>`;
   }
   const mc = Lv.team.filter(x => x.date.slice(0, 7) === CAL.ym);
   const tot = mc.reduce((s, x) => s + (LTYPES[x.type] || 0), 0);
   let det = '';
   if (CAL.sel) {
-    const list = by[CAL.sel] || [];
+    const list = by[CAL.sel] || [], bl = bdOf(CAL.sel);
     det = `<div class="cdet"><div class="lsub">${md2(CAL.sel)}${names[CAL.sel] ? ' · ' + esc(names[CAL.sel]) : ''}</div>
-      ${list.length ? list.map(x => `<div class="lrow"><div class="lt"><b>${esc(x.name)}</b>${x.me ? ' <small>나</small>' : ''}</div>
+      ${bl.map(n => `<div class="lrow"><div class="lt"><b>${esc(n)}</b></div><div style="font-size:13px;color:#AE8F70;font-weight:600">🎂 생일</div></div>`).join('')}
+      ${list.length ?list.map(x => `<div class="lrow"><div class="lt"><b>${esc(x.name)}</b>${x.me ? ' <small>나</small>' : ''}</div>
         <div style="font-size:13px;color:var(--sub)">${esc(x.type)}${x.type === '공가' && x.hours && x.hours < 8 ? ' ' + x.hours + 'h' : ''}</div></div>`).join('')
-        : '<div class="empty">휴가자 없음</div>'}
+        : bl.length ? '' : '<div class="empty">휴가자 없음</div>'}
       ${S.me.records !== false && CAL.sel >= Lv.editFrom && !names[CAL.sel] && dow(CAL.sel) % 6 ? `<button class="btn sec" onclick="calUse('${CAL.sel}')">이 날로 연차 등록</button>` : ''}</div>`;
   }
   return `<div class="card">
@@ -539,7 +547,7 @@ function renderCal(Lv){
       </span>
     </div>
     <div class="calbox"><div class="cal ${anim}" ontouchstart="calTs(event)" ontouchmove="calTm(event)" ontouchend="calTe(event)" ontouchcancel="calTe(event)">${'일월화수목금토'.split('').map((x, i) => `<div class="cw ${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}">${x}</div>`).join('')}${cells}</div></div>
-    <div class="calfoot"><div class="legend"><i class="c-full"></i>연차 <i class="c-half"></i>반차 <i class="c-off"></i>공가</div>
+    <div class="calfoot"><div class="legend"><i class="c-full"></i>연차 <i class="c-half"></i>반차 <i class="c-off"></i>공가${(Lv.birthdays || []).length ? ' <span style="margin-left:8px">🎂 생일</span>' : ''}</div>
       <span class="swh">← 밀어서 달 이동 →</span></div>
     ${det}
   </div>`;
